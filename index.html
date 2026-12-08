@@ -24,6 +24,8 @@
     --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
+  /* the footer is the floor of the page: no rubber-band scrolling past it */
+  html, body { overscroll-behavior-y: none; }
   html { scroll-behavior: smooth; background: var(--bg); }
   body {
     background: var(--bg);
@@ -589,11 +591,7 @@
   }
 
   /* ================= launch / contact ================= */
-  .launch {
-    text-align: center;
-    padding-bottom: 0;
-    overflow: hidden;
-  }
+  .launch { text-align: center; }
   .launch h2 { margin: 0 auto; max-width: 18ch; }
   .launch .lede { margin: 22px auto 0; }
   .btn {
@@ -634,72 +632,112 @@
     text-decoration: none;
   }
   .mail:hover { color: var(--fg); }
-  .world {
-    position: relative;
-    margin: clamp(60px, 10vw, 120px) auto 0;
-    width: min(1100px, 150vw);
-    left: 50%;
-    transform: translateX(-50%);
-    aspect-ratio: 2.6;
-    pointer-events: none;
-  }
-  .world .body {
-    position: absolute;
-    left: 50%;
-    top: 0;
-    width: 100%;
-    aspect-ratio: 1;
-    transform: translateX(-50%);
-    border-radius: 50%;
-    background:
-      radial-gradient(circle at 50% 0%, rgba(255,255,255,0.10), transparent 28%),
-      repeating-radial-gradient(circle at 50% 50%, transparent 0 40px, rgba(255,255,255,0.018) 40px 41px),
-      radial-gradient(circle at 50% 30%, #121219, #07070a 55%);
-    box-shadow:
-      0 -1px 0 rgba(255,255,255,0.6),
-      0 -10px 40px rgba(255,255,255,0.14),
-      0 -60px 160px rgba(255,255,255,0.07);
-  }
-  .world .ring {
-    position: absolute;
-    left: 50%;
-    top: 16%;
-    width: 128%;
-    height: 34%;
-    transform: translateX(-50%) rotate(-6deg);
-    border-radius: 50%;
-    border: 1px solid rgba(255,255,255,0.3);
-    border-top-color: rgba(255,255,255,0.06);
-  }
-  /* the moon rides the ring on two composited oscillators, one per axis */
-  .world .mx, .world .my {
-    position: absolute;
-    inset: 0;
-    will-change: transform;
-  }
-  .world .mx { animation: osc-x 13s ease-in-out infinite alternate; }
-  .world .my { animation: osc-y 13s ease-in-out -6.5s infinite alternate; }
-  .world .moon {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 10px;
-    height: 10px;
-    margin: -5px 0 0 -5px;
-    border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #fff, #777 60%, #222);
-    box-shadow: 0 0 12px rgba(255,255,255,0.5);
-  }
-
-  footer {
+  /* ================= footer ================= */
+  /* the ring disc sits behind the footer's text and runs off the bottom edge, so the page
+     ends on it */
+  .site-foot {
     position: relative;
     z-index: 1;
-    margin-top: -60px;
-    padding: 0 16px 28px;
-    text-align: center;
-    font-size: 12px;
-    letter-spacing: 0.12em;
-    color: var(--dim);
+    display: flex;
+    flex-direction: column;
+    padding-top: clamp(48px, 8vw, 104px);
+    border-top: 1px solid var(--line);
+    overflow: hidden;
+  }
+  .foot-inner {
+    position: relative;
+    z-index: 1;
+    flex: none;
+    width: 100%;
+    max-width: calc(1480px + 2 * clamp(16px, 4vw, 64px));
+    margin: 0 auto;
+    padding: 0 clamp(16px, 4vw, 64px);
+  }
+  .foot-top {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 48px clamp(40px, 6vw, 96px);
+  }
+  .foot-brand { max-width: 440px; }
+  .foot-brand .wordmark { display: inline-block; }
+  .foot-brand img {
+    display: block;
+    width: auto;
+    height: 30px;
+  }
+  .foot-brand p {
+    margin-top: 22px;
+    font-size: clamp(16px, 1.5vw, 18px);
+    font-weight: 300;
+    line-height: 1.6;
+    color: #c4c4ca;
+  }
+  .foot-brand .mailrow { justify-content: flex-start; margin-top: 22px; }
+  .foot-cols {
+    display: grid;
+    grid-template-columns: repeat(3, auto);
+    gap: 32px clamp(48px, 7vw, 120px);
+  }
+  .foot-cols h3 {
+    font-size: 17px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    color: var(--fg);
+  }
+  .foot-cols ul {
+    list-style: none;
+    margin-top: 20px;
+    display: grid;
+    gap: 13px;
+  }
+  .foot-cols a, .foot-base a {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 15.5px;
+    font-weight: 300;
+    transition: color .2s;
+  }
+  /* the top of the disc can sit behind the lowest links */
+  .foot-cols a { text-shadow: 0 0 10px rgba(0,0,0,0.9), 0 0 3px rgba(0,0,0,0.9); }
+  .foot-cols a:hover, .foot-cols a:focus-visible,
+  .foot-base a:hover, .foot-base a:focus-visible { color: var(--fg); }
+  .foot-base {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 10px 24px;
+    margin-top: clamp(48px, 6vw, 72px);
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+    font-weight: 300;
+    color: var(--muted);
+    /* the faint outer rings of the disc can pass behind this row */
+    text-shadow: 0 0 10px rgba(0,0,0,0.9), 0 0 3px rgba(0,0,0,0.9);
+  }
+  .foot-base a { font-size: 14px; }
+  /* the ring disc: drawn on a canvas, faded in from the top so it rises out of the background */
+  /* room below the text for the disc. The disc scales with the page width (U = max(width,
+     480px) in the script): its lensed bulge rises about 0.08U above the hole and its blue band
+     runs off the bottom 0.108U below it, so this leaves the bulge just clear of the bottom row
+     while the band still meets the bottom edge of the page */
+  .site-foot::after {
+    content: "";
+    flex: none;
+    height: calc(max(100vw, 480px) * 0.188 + 20px);
+  }
+  /* the ring disc fills the whole footer behind its content */
+  #rings {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    -webkit-mask-image: linear-gradient(transparent, #000 40%);
+            mask-image: linear-gradient(transparent, #000 40%);
   }
 
   @keyframes rise {
@@ -720,8 +758,6 @@
     0%, 8%    { transform: translate3d(0, 0, 0); }
     92%, 100% { transform: translate3d(0, -36.5%, 0); }
   }
-  @keyframes osc-x { from { transform: translate3d(-50%, 0, 0); } to { transform: translate3d(50%, 0, 0); } }
-  @keyframes osc-y { from { transform: translate3d(0, -50%, 0); } to { transform: translate3d(0, 50%, 0); } }
 
   @media (max-width: 1100px) {
     .groups { grid-template-columns: 1fr; }
@@ -729,6 +765,7 @@
     .cards { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
   }
   @media (max-width: 860px) {
+    .foot-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .mission .wrap, .approach .wrap, .report .wrap { grid-template-columns: 1fr; }
     .approach .intro { position: static; }
     .scan-wrap { max-width: 440px; order: -1; }
@@ -744,7 +781,7 @@
   @media (prefers-reduced-motion: reduce) {
     html { scroll-behavior: auto; }
     .orbit, .logo, .soon, .soon .line, .contact,
-    .probe::after, .blink, .doc img, .world .mx, .world .my { animation: none; }
+    .probe::after, .blink, .doc img { animation: none; }
     .js .reveal { opacity: 1; transform: none; transition: none; }
   }
 </style>
@@ -1035,14 +1072,61 @@
       </button>
     </div>
   </div>
-  <div class="world" aria-hidden="true">
-    <div class="body"></div>
-    <div class="ring"><div class="mx"><div class="my"><span class="moon"></span></div></div></div>
-  </div>
 </section>
 
-<footer>&copy; <span id="yr">2026</span> Aphelion Ltd</footer>
-<p id="live" class="sr" aria-live="polite" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"></p>
+<!-- ================= footer ================= -->
+<footer class="site-foot">
+  <div class="foot-inner">
+    <div class="foot-top">
+      <div class="foot-brand">
+        <a class="wordmark" href="#" aria-label="Aphelion, back to top"><img src="logo.png" alt="Aphelion" width="1177" height="261"></a>
+        <p>Your trusted penetration testing partner. Independent security testing across
+        infrastructure, applications, cloud and people.</p>
+        <div class="mailrow">
+          <a class="mail" href="mailto:info@aphelionltd.co.uk">info@aphelionltd.co.uk</a>
+          <button class="copy" type="button" data-copy="info@aphelionltd.co.uk" data-tip="Copy email" aria-label="Copy email address">
+            <svg class="ic" viewBox="0 0 16 16"><rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 5.5V3.6c0-.9-.7-1.6-1.6-1.6H3.6C2.7 2 2 2.7 2 3.6v5.3c0 .9.7 1.6 1.6 1.6h1.9"/></svg>
+            <svg class="ok" viewBox="0 0 16 16"><path d="m3 8.5 3.2 3.2L13 4.8"/></svg>
+          </button>
+        </div>
+      </div>
+      <nav class="foot-cols" aria-label="Footer">
+        <div>
+          <h3>Services</h3>
+          <ul>
+            <li><a href="#services">Infrastructure</a></li>
+            <li><a href="#services">Applications</a></li>
+            <li><a href="#services">Systems</a></li>
+            <li><a href="#services">Cloud</a></li>
+            <li><a href="#services">People &amp; premises</a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Company</h3>
+          <ul>
+            <li><a href="#mission">Mission</a></li>
+            <li><a href="#approach">Approach</a></li>
+            <li><a href="#report">Reporting</a></li>
+            <li><a href="#contact">Contact</a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Get in touch</h3>
+          <ul>
+            <li><a href="mailto:info@aphelionltd.co.uk?subject=Penetration%20testing%20enquiry">Request a proposal</a></li>
+            <li><a href="mailto:info@aphelionltd.co.uk">Email us</a></li>
+          </ul>
+        </div>
+      </nav>
+    </div>
+    <div class="foot-base">
+      <span>&copy; <span id="yr">2026</span> Aphelion Ltd. All rights reserved.</span>
+      <a href="#">Back to top</a>
+    </div>
+  </div>
+  <canvas id="rings" aria-hidden="true"></canvas>
+</footer>
+<p id="live" class="sr" aria-live="polite" style="position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)"></p>
 
 <script>
 (function () {
@@ -1278,12 +1362,19 @@
     c.restore();
   }
 
+  // dust shed by the planet, drifting off its trail
+  var dust = [], lastOrbitT = 0, dustDebt = 0;
+
   function drawOrbit(t) {
     var c = octx, o = orbit, S = o.S;
     var M = reduce ? Math.PI : M0 + TAU * (t / PERIOD);
     var p = posAt(M);
     var dE = Math.abs(p.E - Math.PI);          // angular distance from aphelion
     var near = clamp(1 - (dE - 0.22) / 0.22, 0, 1);
+    var peri = clamp(1 - Math.min(p.E, TAU - p.E) / 0.7, 0, 1);   // closeness to perihelion
+    var dt = lastOrbitT ? clamp((t - lastOrbitT) / 1000, 0, 0.1) : 0;
+    lastOrbitT = t;
+    var i, q, f;
 
     c.clearRect(0, 0, ow, oh);
 
@@ -1292,7 +1383,7 @@
     c.translate(o.cx, o.cy);
     c.rotate(o.tilt);
     c.lineWidth = 1;
-    c.strokeStyle = 'rgba(255,255,255,0.22)';
+    c.strokeStyle = 'rgba(255,255,255,0.18)';
     c.beginPath(); c.ellipse(0, 0, o.a, o.b, 0, 0, TAU); c.stroke();
     c.strokeStyle = 'rgba(255,255,255,0.4)';
     c.beginPath();
@@ -1301,14 +1392,29 @@
     c.stroke();
     c.restore();
 
+    // Kepler's second law: the area swept in a fixed time, always the same size; centred on the
+    // planet so it rides between the wedge's two edges
+    if (!reduce) {
+      var SN = 24, sdM = TAU * (900 / PERIOD) / SN;
+      c.beginPath();
+      c.moveTo(o.sun.x, o.sun.y);
+      for (i = 0; i <= SN; i++) { q = posAt(M + (SN / 2 - i) * sdM); c.lineTo(q.x, q.y); }
+      c.closePath();
+      var wg = c.createLinearGradient(p.x, p.y, o.sun.x, o.sun.y);
+      wg.addColorStop(0, 'rgba(130,160,255,0.16)');
+      wg.addColorStop(1, 'rgba(130,160,255,0.02)');
+      c.fillStyle = wg;
+      c.fill();
+    }
+
     // Sun-to-body distance line while the body sits at aphelion
     if (near > 0) {
       var s = o.sun, k = 0.45 * near;
       var lg = c.createLinearGradient(s.x, s.y, p.x, p.y);
-      lg.addColorStop(0, 'rgba(255,255,255,' + k + ')');
+      lg.addColorStop(0, 'rgba(255,220,190,' + k + ')');
       lg.addColorStop(0.35, 'rgba(255,255,255,' + k * 0.25 + ')');
       lg.addColorStop(0.65, 'rgba(255,255,255,' + k * 0.25 + ')');
-      lg.addColorStop(1, 'rgba(255,255,255,' + k + ')');
+      lg.addColorStop(1, 'rgba(190,210,255,' + k + ')');
       c.save();
       c.setLineDash([2, 5]);
       c.strokeStyle = lg;
@@ -1317,40 +1423,85 @@
       c.restore();
     }
 
-    // Sun
+    c.globalCompositeOperation = 'lighter';
+
+    // Sun: a warm corona that swells as the planet whips past perihelion, with slow rays
     var pulse = reduce ? 1 : 1 + 0.06 * Math.sin(t / 1400);
-    var R = 34 * S * pulse;
+    var R = 34 * S * pulse * (1 + 0.4 * peri);
     var sg = c.createRadialGradient(o.sun.x, o.sun.y, 0, o.sun.x, o.sun.y, R);
-    sg.addColorStop(0, 'rgba(255,255,255,0.6)');
-    sg.addColorStop(0.18, 'rgba(255,255,255,0.18)');
-    sg.addColorStop(1, 'rgba(255,255,255,0)');
+    sg.addColorStop(0, 'rgba(255,246,232,' + (0.7 + 0.2 * peri) + ')');
+    sg.addColorStop(0.14, 'rgba(255,196,120,' + (0.3 + 0.2 * peri) + ')');
+    sg.addColorStop(0.45, 'rgba(255,96,52,' + (0.08 + 0.08 * peri) + ')');
+    sg.addColorStop(1, 'rgba(255,60,40,0)');
     c.fillStyle = sg;
     c.beginPath(); c.arc(o.sun.x, o.sun.y, R, 0, TAU); c.fill();
+    var rays = 10, rot = reduce ? 0 : t * 0.00007;
+    c.lineWidth = 0.8;
+    for (i = 0; i < rays; i++) {
+      var ang = rot + i / rays * TAU, len = R * (0.55 + 0.35 * (reduce ? 0.5 : 0.5 + 0.5 * Math.sin(t * 0.0013 + i * 2.1)));
+      var x1 = o.sun.x + Math.cos(ang) * len, y1 = o.sun.y + Math.sin(ang) * len;
+      var rg = c.createLinearGradient(o.sun.x, o.sun.y, x1, y1);
+      rg.addColorStop(0, 'rgba(255,214,170,' + (0.35 + 0.25 * peri) + ')');
+      rg.addColorStop(1, 'rgba(255,120,70,0)');
+      c.strokeStyle = rg;
+      c.beginPath(); c.moveTo(o.sun.x, o.sun.y); c.lineTo(x1, y1); c.stroke();
+    }
     c.fillStyle = '#fff';
     c.beginPath(); c.arc(o.sun.x, o.sun.y, 3.2, 0, TAU); c.fill();
 
-    // trail sampled back in time, so it stretches when the body is moving fast
+    // trail sampled back in time, so it stretches when the body is moving fast;
+    // white at the planet, cooling to blue along the tail
     if (!reduce) {
-      var N = 30, dM = TAU * (24 / PERIOD), prev = p;
-      for (var i = 1; i <= N; i++) {
-        var q = posAt(M - i * dM), f = 1 - i / N;
-        c.strokeStyle = 'rgba(255,255,255,' + (0.6 * f) + ')';
-        c.lineWidth = 1.8 * f + 0.2;
+      var N = 34, dM = TAU * (26 / PERIOD), prev = p;
+      for (i = 1; i <= N; i++) {
+        q = posAt(M - i * dM); f = 1 - i / N;
+        var u = i / N;
+        c.strokeStyle = 'rgba(' + Math.round(255 - 140 * u) + ',' + Math.round(255 - 95 * u) + ',255,' + (0.7 * f) + ')';
+        c.lineWidth = 2.2 * f + 0.2;
         c.beginPath(); c.moveTo(prev.x, prev.y); c.lineTo(q.x, q.y); c.stroke();
         prev = q;
       }
+
+      // shed dust from the planet; it keeps most of the planet's velocity so it streams along
+      // just behind it, then spreads and fades
+      var back = posAt(M - TAU * (60 / PERIOD)), pvx = (p.x - back.x) / 0.06, pvy = (p.y - back.y) / 0.06;
+      dustDebt += dt * 26;
+      while (dustDebt >= 1 && dust.length < 50) {
+        dustDebt -= 1;
+        var da = Math.random() * TAU, sp = 2 + Math.random() * 5, keep = 0.75 + Math.random() * 0.15;
+        dust.push({ x: p.x, y: p.y, vx: pvx * keep + Math.cos(da) * sp, vy: pvy * keep + Math.sin(da) * sp,
+                    age: 0, life: 0.6 + Math.random() * 0.6, r: 0.4 + Math.random() * 0.8 });
+      }
+      if (dustDebt > 1) dustDebt = 0;
+      for (i = dust.length - 1; i >= 0; i--) {
+        var d = dust[i];
+        d.age += dt; d.x += d.vx * dt; d.y += d.vy * dt;
+        if (d.age >= d.life) { dust.splice(i, 1); continue; }
+        c.fillStyle = 'rgba(190,210,255,' + (0.7 * (1 - d.age / d.life)).toFixed(3) + ')';
+        c.beginPath(); c.arc(d.x, d.y, d.r, 0, TAU); c.fill();
+      }
+
+      // sonar pings from the planet while it sits at aphelion
+      if (near > 0) {
+        c.lineWidth = 1;
+        for (i = 0; i < 2; i++) {
+          var ph = (t / 1600 + i * 0.5) % 1;
+          c.strokeStyle = 'rgba(200,215,255,' + ((1 - ph) * 0.55 * near).toFixed(3) + ')';
+          c.beginPath(); c.arc(p.x, p.y, 3 + ph * 24 * S, 0, TAU); c.stroke();
+        }
+      }
     }
 
-    // the orbiting body, with a glow while it sits at aphelion
-    if (near > 0) {
-      var pg = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, 16);
-      pg.addColorStop(0, 'rgba(255,255,255,' + 0.4 * near + ')');
-      pg.addColorStop(1, 'rgba(255,255,255,0)');
-      c.fillStyle = pg;
-      c.beginPath(); c.arc(p.x, p.y, 16, 0, TAU); c.fill();
-    }
+    // the planet: a cool glow, brightest at aphelion
+    var gr = 9 + 9 * near;
+    var pg = c.createRadialGradient(p.x, p.y, 0, p.x, p.y, gr);
+    pg.addColorStop(0, 'rgba(200,215,255,' + (0.28 + 0.3 * near) + ')');
+    pg.addColorStop(1, 'rgba(140,170,255,0)');
+    c.fillStyle = pg;
+    c.beginPath(); c.arc(p.x, p.y, gr, 0, TAU); c.fill();
+    c.globalCompositeOperation = 'source-over';
     c.fillStyle = '#fff';
-    c.beginPath(); c.arc(p.x, p.y, 2.4, 0, TAU); c.fill();
+    c.beginPath(); c.arc(p.x, p.y, 2.6, 0, TAU); c.fill();
 
     if (near > 0) drawLabel(near);
   }
@@ -1584,6 +1735,244 @@
     });
   });
 
+  /* ================= footer: ring disc ================= */
+  /* Hundreds of concentric light trails on a flat disc, seen in perspective from just above
+     it: a white core, an amber and red inner band, a dark gap, then a white and blue outer
+     band that thins into dotted rings. The disc is drawn once per resize into an offscreen
+     canvas; each frame only copies it and adds sparks orbiting at Keplerian speeds. */
+  var rc = document.getElementById('rings');
+  var rcx = rc.getContext('2d');
+  var rw = 0, rh = 0, ringsBg = null, ringsOn = false, RG = null, sparks = [];
+  // radius (disc units, bright white band at 0.25), rgb, alpha
+  var RSTOPS = [
+    [0.000,  60,  80, 160, 0.10],
+    [0.022,  80, 100, 180, 0.25],
+    [0.030, 255, 250, 242, 0.85],
+    [0.046, 255, 232, 200, 0.75],
+    [0.060, 255, 178,  96, 0.80],
+    [0.082, 255, 110,  46, 0.85],
+    [0.100, 255,  50,  30, 0.95],
+    [0.140, 225,  28,  24, 0.80],
+    [0.160, 120,  18,  24, 0.30],
+    [0.170,  20,  24,  60, 0.05],
+    [0.182,  20,  30,  80, 0.06],
+    [0.198,  60,  96, 230, 0.55],
+    [0.226, 140, 172, 255, 0.75],
+    [0.244, 246, 248, 255, 1.00],
+    [0.256, 232, 238, 255, 0.95],
+    [0.280,  86, 124, 250, 0.60],
+    [0.340,  52,  84, 205, 0.40],
+    [0.600,  46,  72, 175, 0.26],
+    [2.000,  40,  60, 150, 0.00]
+  ];
+  var RC = [0, 0, 0, 0];
+  function ringColour(r) {
+    var i = 0;
+    while (i < RSTOPS.length - 2 && r >= RSTOPS[i + 1][0]) i++;
+    var a = RSTOPS[i], b = RSTOPS[i + 1], k = clamp((r - a[0]) / (b[0] - a[0]), 0, 1);
+    for (var j = 0; j < 4; j++) RC[j] = a[j + 1] + (b[j + 1] - a[j + 1]) * k;
+    return RC;
+  }
+
+  // a camera hovering above the disc: X across, Z away from the viewer, disc centre at depth 1
+  // Light passing the hole is bent: each point is pushed away from it along the point lens
+  // mapping d' = (d + sqrt(d^2 + 4E^2)) / 2, which leaves distant rings almost untouched, bends
+  // nearby ones around it, and lifts the disc behind it into an arch over the top. Only the far
+  // side is lensed; the near side is in front of the hole, so the effect fades out across it.
+  var RP = { x: 0, y: 0 };
+  function ringPoint(r, a) {
+    var sa = Math.sin(a), zc = 1 + r * sa;
+    if (zc < 0.06) return null;
+    var x = RG.cx + RG.f * r * Math.cos(a) / zc, y = RG.hy + RG.f * RG.hc / zc;
+    var w = clamp((sa + 0.7) / 1.1, 0, 1);
+    if (w > 0) {
+      var dx = x - RG.bx, dy = y - RG.by, d2 = dx * dx + dy * dy;
+      if (d2 > 1e-6) {
+        var d = Math.sqrt(d2), k = 1 + ((d + Math.sqrt(d2 + RG.E4)) / (2 * d) - 1) * w;
+        x = RG.bx + dx * k; y = RG.by + dy * k;
+      }
+    }
+    RP.x = x; RP.y = y;
+    return RP;
+  }
+
+  function traceRing(c, r, a0, a1, n) {
+    var open = false;
+    c.beginPath();
+    for (var k = 0; k <= n; k++) {
+      var p = ringPoint(r, a0 + (a1 - a0) * k / n);
+      if (!p || p.y > rh + 40 || p.x < -400 || p.x > rw + 400) { open = false; continue; }
+      if (open) c.lineTo(p.x, p.y); else { c.moveTo(p.x, p.y); open = true; }
+    }
+  }
+
+  function layoutRings() {
+    var b = rc.getBoundingClientRect();
+    rw = b.width; rh = b.height;
+    rc.width = Math.round(rw * dpr);
+    rc.height = Math.round(rh * dpr);
+    rcx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ringsBg = null;
+    if (rw < 40 || rh < 40) return;
+    // on narrow screens the disc keeps a minimum size and runs off both sides
+    var U = Math.max(rw, 480);
+    RG = { cx: rw / 2, f: 1.72 * U, hc: 0.14, rh: 0.028 };
+    RG.rs = RG.f * RG.rh;    // shadow radius on screen
+    // place the disc so the near edge of its blue band (r = 0.31) runs off the bottom of the
+    // page; its far side, the lensed arch and the hole rise up behind the footer's text
+    RG.hy = rh - RG.f * RG.hc / 0.69;
+    RG.bx = RG.cx; RG.by = RG.hy + RG.f * RG.hc;
+    RG.E4 = 4 * Math.pow(RG.rs * 0.95, 2);   // 4 x Einstein radius squared
+
+    var art = document.createElement('canvas');
+    art.width = rc.width; art.height = rc.height;
+    var c = art.getContext('2d');
+    c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.globalCompositeOperation = 'lighter';
+    c.lineCap = 'round';
+
+    // ring parameters are rolled once so the far and near halves of each ring match
+    var rings = [], r = RG.rh * 1.4, col, inner;
+    while (r < 2) {
+      col = ringColour(r);
+      inner = r < 0.33;
+      rings.push({
+        r: r,
+        alpha: clamp(col[3] * (0.4 + Math.random() * 0.6), 0, 1),
+        rgb: 'rgb(' + (col[0] | 0) + ',' + (col[1] | 0) + ',' + (col[2] | 0) + ')',
+        lw: inner ? 0.5 + Math.random() * 0.8 : 0.9,
+        // long streaks of light in the bands, fine dots further out
+        dash: inner ? [20 + Math.random() * 180, 2 + Math.random() * 14, 2 + Math.random() * 10, 2 + Math.random() * 14]
+                    : [0.1, 3 + Math.random() * 4],
+        off: Math.random() * 60,
+        n: Math.round(clamp(RG.f * r * 0.6, 120, 700))
+      });
+      r += r < 0.33 ? 0.0021 + Math.random() * 0.0014 : r < 0.6 ? 0.006 : r * 0.025;
+    }
+    // half 0 is the far side of the disc (behind the hole), half 1 the near side
+    function ringHalf(half) {
+      for (var i = 0; i < rings.length; i++) {
+        var q = rings[i];
+        c.globalAlpha = q.alpha;
+        c.strokeStyle = q.rgb;
+        c.lineWidth = q.lw;
+        c.setLineDash(q.dash);
+        c.lineDashOffset = q.off;
+        traceRing(c, q.r, half * Math.PI, (half + 1) * Math.PI, q.n);
+        c.stroke();
+      }
+      c.setLineDash([]);
+      c.globalAlpha = 1;
+    }
+
+    var bx = RG.bx, by = RG.by, Rs = RG.rs;
+    ringHalf(0);
+
+    // soft glow at the core and along the white band
+    c.save();
+    c.translate(bx, by);
+    c.scale(1, 0.16);
+    var g = c.createRadialGradient(0, 0, 0, 0, 0, RG.f * 0.3);
+    g.addColorStop(0, 'rgba(255,110,60,0.20)');
+    g.addColorStop(0.45, 'rgba(255,60,40,0.08)');
+    g.addColorStop(0.85, 'rgba(110,150,255,0.07)');
+    g.addColorStop(1, 'rgba(110,150,255,0)');
+    c.fillStyle = g;
+    c.beginPath(); c.arc(0, 0, RG.f * 0.3, 0, TAU); c.fill();
+    c.restore();
+
+    // a warm haze hugging the shadow ties it to the inner disc (under the shadow, so the
+    // shadow itself stays black)
+    var hz = c.createRadialGradient(bx, by, Rs * 0.95, bx, by, Rs * 1.9);
+    hz.addColorStop(0, 'rgba(255,150,90,0.16)');
+    hz.addColorStop(1, 'rgba(255,90,50,0)');
+    c.fillStyle = hz;
+    c.beginPath(); c.arc(bx, by, Rs * 1.9, 0, TAU); c.fill();
+
+    // the black hole: its shadow hides the far side of the disc, with a feathered edge so the
+    // rings melt into it rather than stopping at a hard line
+    c.globalCompositeOperation = 'source-over';
+    var hg = c.createRadialGradient(bx, by, 0, bx, by, Rs * 1.2);
+    hg.addColorStop(0, 'rgba(0,0,0,1)');
+    hg.addColorStop(0.55, 'rgba(0,0,0,1)');
+    hg.addColorStop(0.75, 'rgba(0,0,0,0.85)');
+    hg.addColorStop(0.88, 'rgba(0,0,0,0.45)');
+    hg.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = hg;
+    c.beginPath(); c.arc(bx, by, Rs * 1.2, 0, TAU); c.fill();
+    c.globalCompositeOperation = 'lighter';
+
+    // gravitational lensing: the far side of the inner disc is bent up over the top of the
+    // shadow, and a fainter image of its underside wraps beneath it
+    var lens = function (from, to, k0, k1, fade) {
+      for (var lr = 0.034; lr < 0.17; lr += 0.0032) {
+        var lc = ringColour(lr), u = (lr - 0.034) / 0.136;
+        c.globalAlpha = lc[3] * fade * (0.5 + Math.random() * 0.5) * (1 - u * 0.5);
+        c.strokeStyle = 'rgb(' + (lc[0] | 0) + ',' + (lc[1] | 0) + ',' + (lc[2] | 0) + ')';
+        c.lineWidth = 0.6 + Math.random() * 0.7;
+        c.beginPath(); c.arc(bx, by, Rs * (k0 + u * (k1 - k0)), from, to); c.stroke();
+      }
+    };
+    lens(Math.PI, TAU, 1.1, 1.8, 0.18);
+    lens(0, Math.PI, 1.04, 1.2, 0.12);
+    // photon ring at the edge of the shadow: a soft warm line, not a hard white one
+    c.globalAlpha = 0.16;
+    c.strokeStyle = 'rgb(255,214,170)';
+    c.lineWidth = 1;
+    c.beginPath(); c.arc(bx, by, Rs * 1.02, 0, TAU); c.stroke();
+    c.globalAlpha = 1;
+
+    // the near side of the disc passes in front of the hole
+    ringHalf(1);
+
+    ringsBg = document.createElement('canvas');
+    ringsBg.width = art.width; ringsBg.height = art.height;
+    var o = ringsBg.getContext('2d');
+    // a blurred copy underneath gives the trails their bloom, where canvas filters exist;
+    // the sharp copy goes on top normally so the shadow stays black
+    if ('filter' in o) {
+      o.filter = 'blur(' + Math.round(6 * dpr) + 'px)';
+      o.globalAlpha = 0.55;
+      o.drawImage(art, 0, 0);
+      o.filter = 'none';
+      o.globalAlpha = 1;
+    }
+    o.drawImage(art, 0, 0);
+
+    sparks = [];
+    for (var i = 0; i < 46; i++) {
+      var sr = 0.04 + Math.pow(Math.random(), 1.3) * 0.3;
+      sparks.push({ r: sr, a: Math.random() * TAU, w: 0.06 / Math.sqrt(sr) * (0.8 + Math.random() * 0.4) });
+    }
+  }
+
+  function drawRings(t) {
+    if (!ringsBg) return;
+    var c = rcx;
+    c.clearRect(0, 0, rw, rh);
+    c.drawImage(ringsBg, 0, 0, rw, rh);
+    c.globalCompositeOperation = 'lighter';
+    c.lineCap = 'round';
+    var s = t * 0.001, bx = RG.bx, by = RG.by, hide = RG.rs * RG.rs * 0.8;
+    for (var i = 0; i < sparks.length; i++) {
+      var sp = sparks[i], a = sp.a + sp.w * s, col = ringColour(sp.r);
+      var rgb = (Math.min(255, col[0] + 60) | 0) + ',' + (Math.min(255, col[1] + 60) | 0) + ',' + (Math.min(255, col[2] + 60) | 0);
+      // a short tail fading behind the head
+      for (var k = 0; k < 8; k++) {
+        var p0 = ringPoint(sp.r, a - k * 0.028);
+        if (!p0) break;
+        var x0 = p0.x, y0 = p0.y, p1 = ringPoint(sp.r, a - (k + 1) * 0.028);
+        if (!p1) break;
+        // behind the hole: hidden by its shadow
+        if (Math.sin(a - k * 0.028) > 0 && (x0 - bx) * (x0 - bx) + (y0 - by) * (y0 - by) < hide) continue;
+        c.strokeStyle = 'rgba(' + rgb + ',' + (0.9 * (1 - k / 8)).toFixed(3) + ')';
+        c.lineWidth = 1.8 - k * 0.15;
+        c.beginPath(); c.moveTo(x0, y0); c.lineTo(p1.x, p1.y); c.stroke();
+      }
+    }
+    c.globalCompositeOperation = 'source-over';
+  }
+
   /* ================= reveal on scroll, and pausing offscreen canvases ================= */
   var orbitOn = true;
   if ('IntersectionObserver' in window) {
@@ -1603,9 +1992,14 @@
     new IntersectionObserver(function (entries) {
       orbitOn = entries[0].isIntersecting;
     }).observe(document.getElementById('orbit'));
+    new IntersectionObserver(function (entries) {
+      ringsOn = entries[0].isIntersecting;
+      if (reduce && ringsOn) drawRings(0);
+    }).observe(rc);
   } else {
     document.querySelectorAll('.reveal').forEach(function (el) { el.classList.add('in'); });
     scanOn = true;
+    ringsOn = true;
   }
 
   /* ================= main loop ================= */
@@ -1622,6 +2016,7 @@
     layoutOrbit();
     layoutScan();
     layoutFlight();
+    layoutRings();
     onScroll();
   }
 
@@ -1633,6 +2028,7 @@
     if (layers.length) drawStars(t, dt);
     if (orbit && orbitOn) drawOrbit(t);
     if (scanOn) drawScan(t);
+    if (ringsOn) drawRings(t);
     if (!reduce) requestAnimationFrame(draw);
   }
 
