@@ -397,8 +397,9 @@
   // A tone layer, ordered-dithered, with crisp strokes in ink on top, on a grid about 640 cells
   // across, scaled up by a whole number so every art pixel is an exact square of screen pixels.
   // The strands of light wound around the hole turn about it, the inner ones faster than the outer
-  // as in a real accretion disc, so they slide past one another. The rest holds still and is drawn
-  // once; a frame redraws only the strands and the sky they cross.
+  // as in a real accretion disc, so they slide past one another, and the stream from the figure's
+  // hand flows on into it. The rest holds still and is drawn once; a frame redraws only the strands,
+  // the stream and the sky they cross.
   var BAYER = [0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21];
   var listener = (function () {
     function tone(c, w, h) {
@@ -497,20 +498,23 @@
       var hxp = fx + 7 * f, hyp = fy - 31 * f;
       c.beginPath(); c.moveTo(fx + 2 * f, fy - 19 * f); c.lineTo(hxp, hyp); c.moveTo(fx - 2 * f, fy - 19 * f); c.lineTo(fx - 3.5 * f, fy - 11 * f); c.stroke();
 
-      // a stream of particles from the raised hand, spiralling into the hole
-      var ex = hx - R * 0.96, ey = hy + R * 0.25, cxp = (hxp + ex) / 2, cyp = Math.min(hyp, ey) - h * 0.18;
-      for (k = 0; k < 1100 * Math.sqrt(area); k++) {
-        var u0 = Math.pow(rnd(), 0.9), u = 1 - u0;
-        var bx = u * u * hxp + 2 * u * u0 * cxp + u0 * u0 * ex, by = u * u * hyp + 2 * u * u0 * cyp + u0 * u0 * ey;
-        var jit = (1 + u0 * 7) * s * (rnd() < 0.7 ? 0.5 : 1.6);
-        bx += (rnd() - 0.5) * jit; by += (rnd() - 0.5) * jit;
-        var sz = rnd() < 0.12 ? 2 : 1;
-        c.fillRect(Math.round(bx), Math.round(by), sz, sz);
+      // a stream of particles from the raised hand into the hole, along one curve. Each keeps its own
+      // place across the stream and its own pace: it goes the whole way in about seven seconds,
+      // quickening and spreading as it nears the hole, then sets out from the hand again, so the
+      // stream runs on. They are drawn each frame
+      var ex = hx - R * 0.96, ey = hy + R * 0.25, n = Math.round(1100 * Math.sqrt(area));
+      var fl = st.flow = { n: n, s: s, q: [hxp, hyp, (hxp + ex) / 2, Math.min(hyp, ey) - h * 0.18, ex, ey],
+        ph: new Float32Array(n), v: new Float32Array(n), jx: new Float32Array(n), jy: new Float32Array(n), sz: new Uint8Array(n) };
+      for (k = 0; k < n; k++) {
+        fl.ph[k] = rnd(); fl.v[k] = (0.8 + 0.4 * rnd()) / 7;
+        var jm = rnd() < 0.7 ? 0.5 : 1.6;
+        fl.jx[k] = (rnd() - 0.5) * jm; fl.jy[k] = (rnd() - 0.5) * jm;
+        fl.sz[k] = rnd() < 0.12 ? 2 : 1;
       }
 
-      // the part a frame touches: the sky over the disc, down to the horizon. Everything outside it
-      // is composed once, here
-      var x0 = Math.max(0, Math.floor(hx - rmax) - 3), y1 = Math.min(h, Math.ceil(y0) + 2);
+      // the part a frame touches: the sky over the disc and the stream, down to the horizon.
+      // Everything outside it is composed once, here
+      var x0 = Math.max(0, Math.min(Math.floor(hx - rmax) - 3, Math.floor(hxp - 4 * s) - 2)), y1 = Math.min(h, Math.ceil(y0) + 2);
       st.region = [x0, 0, w - x0, y1];
       st.ink = mk(w, h); st.ic = ctx2d(st.ink);
       st.small = mk(w, h); st.sc = st.small.getContext('2d');
@@ -543,6 +547,15 @@
       var rr = st.R * 1.005, t0 = st.rimSpin * t;
       c.beginPath();
       for (k = 0; k < st.rim.length; k++) c.rect(Math.round(hx + Math.cos(st.rim[k] + t0) * rr), Math.round(hy + Math.sin(st.rim[k] + t0) * rr), 1, 1);
+      c.fill();
+      // the stream, each particle where its pace has brought it along the curve
+      var fl = st.flow, q = fl.q;
+      c.beginPath();
+      for (k = 0; k < fl.n; k++) {
+        var u0 = Math.pow((fl.ph[k] + t * fl.v[k]) % 1, 1.35), u = 1 - u0, jit = (1 + u0 * 7) * fl.s;
+        c.rect(Math.round(u * u * q[0] + 2 * u * u0 * q[2] + u0 * u0 * q[4] + fl.jx[k] * jit),
+          Math.round(u * u * q[1] + 2 * u * u0 * q[3] + u0 * u0 * q[5] + fl.jy[k] * jit), fl.sz[k], fl.sz[k]);
+      }
       c.fill();
       c.restore();
       c.drawImage(st.still, r[0], r[1], r[2], r[3], r[0], r[1], r[2], r[3]);
@@ -1818,11 +1831,13 @@
         gl.uniform4f(g.uni('uSatBox'), s.x, s.y, s.w, s.h);
         gl.uniform2f(g.uni('uSatC'), s.cx, s.cy);
       },
-      // it crosses from beyond the right edge to beyond the left in a minute and a half, turning a
-      // little as it goes; the sea's swell grows in over the first two seconds
+      // it keeps its place, adrift: bobbing a little and rocking a few degrees about its middle, on
+      // swings that never quite fall into step. That and the sea's swell grow in over the first two seconds
       uniforms: function (g, m, t) {
-        var gl = g.gl, s = m.sat, P = 90, xa = m.W + 800, xb = -800, s0 = (xa - s.cx) / (xa - xb);
-        var u = ((t / P + s0) % 1 + 1) % 1, x = xa - u * (xa - xb), y = s.cy + 0.12 * (x - s.cx), th = 0.05 * Math.sin(t * TAU / 37);
+        var gl = g.gl, s = m.sat, e = smooth(0, 2, t);
+        var x = s.cx + e * (10 * Math.sin(t * TAU / 9.7 + 0.4) - 3 * Math.sin(t * TAU / 4.1));
+        var y = s.cy + e * (16 * Math.sin(t * TAU / 6.3) + 5 * Math.sin(t * TAU / 2.9 + 0.7));
+        var th = e * (0.055 * Math.sin(t * TAU / 12.7) + 0.014 * Math.sin(t * TAU / 5.3 + 2));
         gl.uniform2f(g.uni('uSatAt'), x, y);
         gl.uniform2f(g.uni('uSatRot'), Math.cos(th), Math.sin(th));
         gl.uniform1f(g.uni('uSwell'), smooth(0, 2, t));
@@ -2100,7 +2115,7 @@
     { name: 'Dish', seed: 23, render: renderHalftone, scene: sceneDish,
       label: 'A radio dish half buried on a dune crest, a caravan walking towards it, printed as a CMYK halftone.' },
     { name: 'Listener', seed: 53, setup: listener.setup, frame: listener.frame, fps: 30, still: 0, fg: '#dcdcd5', bg: '#0a0a0a',
-      label: 'A figure on a plain reaching towards a black hole, its disc of light slowly turning, in 1-bit dithered pixels.' },
+      label: 'A figure on a plain reaching towards a black hole, a stream of light flowing from their hand into it as its disc slowly turns, in 1-bit dithered pixels.' },
     palette(aurora, { name: 'Aurora', seed: 61, slip: 9.5, t0: 3, still: 9,
       label: 'Curtains of aurora moving over a mountain lake, in three dithered inks.' }),
     palette(lightning, { name: 'Lightning', seed: 73, t0: 5.9, still: 0.12,
