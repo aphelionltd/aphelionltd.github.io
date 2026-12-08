@@ -896,17 +896,45 @@
   };
 
   /* ================= 5. animated: overgrowth ================= */
-  // An old CRT sunk in moss, still running. The moss, the set and the grass in front are drawn once at
-  // the canvas's size; each frame redraws only the tube, and the flower that has grown up in front of it.
+  // An old CRT left on a forest floor, sunk in moss and still running, the sun low behind it through the trees.
+  // The ground, the set and the grass in front are worked out once at the canvas's size; each frame redraws
+  // only the tube, and the daisy that has grown up in front of it.
   var overgrowth = (function () {
-    var STOPS = [[2, 14, 4], [5, 38, 8], [11, 78, 14], [27, 128, 20], [70, 186, 30], [148, 228, 58], [222, 255, 140]];
-    var LUT = new Uint8ClampedArray(256 * 3), LINES = new Map(), i0, k0;
-    for (i0 = 0; i0 < 256; i0++) {
-      var tt = i0 / 255 * (STOPS.length - 1), j0 = Math.min(STOPS.length - 2, tt | 0);
-      for (k0 = 0; k0 < 3; k0++) LUT[i0 * 3 + k0] = lerp(STOPS[j0][k0], STOPS[j0 + 1][k0], tt - j0);
-    }
-    function green(v, a) { var i = clamp(Math.round(v * 255), 0, 255) * 3; return 'rgba(' + LUT[i] + ',' + LUT[i + 1] + ',' + LUT[i + 2] + ',' + (a == null ? 1 : a) + ')'; }
+    var LINES = new Map();
     function poly(c, pts) { c.beginPath(); c.moveTo(pts[0][0], pts[0][1]); for (var k = 1; k < pts.length; k++) c.lineTo(pts[k][0], pts[k][1]); c.closePath(); }
+    function rgb(r, g, b, a) { return 'rgba(' + Math.round(r) + ',' + Math.round(g) + ',' + Math.round(b) + ',' + (a == null ? 1 : Math.round(clamp(a, 0, 1) * 1000) / 1000) + ')'; }
+
+    // moss colour, by its light (0 deep between cushions .. 1 a tip with the sun through it) and its kind
+    // (0 damp and blue-green .. 0.5 the usual olive .. 1 dry and golden)
+    var RAMPS = [
+      [[5, 10, 8], [14, 27, 19], [29, 50, 33], [52, 80, 48], [88, 116, 66], [140, 164, 102]],
+      [[8, 10, 4], [22, 29, 9], [47, 60, 16], [84, 101, 27], [135, 146, 48], [196, 196, 104]],
+      [[12, 10, 5], [33, 27, 11], [68, 56, 21], [112, 92, 36], [160, 136, 64], [212, 192, 122]]
+    ];
+    var ML = 48, MK = 9, MOSS = new Uint8ClampedArray(ML * MK * 3), MCSS = [];
+    (function () {
+      for (var k = 0; k < MK; k++) for (var l = 0; l < ML; l++) {
+        var kk = k / (MK - 1) * 2, r0 = Math.min(1, kk | 0), kt = kk - r0, t = l / (ML - 1) * 5, s0 = Math.min(4, t | 0), st = t - s0, o = (k * ML + l) * 3;
+        for (var c = 0; c < 3; c++) MOSS[o + c] = lerp(lerp(RAMPS[r0][s0][c], RAMPS[r0][s0 + 1][c], st), lerp(RAMPS[r0 + 1][s0][c], RAMPS[r0 + 1][s0 + 1][c], st), kt);
+        MCSS.push('rgb(' + MOSS[o] + ',' + MOSS[o + 1] + ',' + MOSS[o + 2] + ')');
+      }
+    })();
+    function mi(l, k) { return clamp(Math.round(k * (MK - 1)), 0, MK - 1) * ML + clamp(Math.round(l * (ML - 1)), 0, ML - 1); }
+    function mossCss(l, k, a) { var o = mi(l, k) * 3; return rgb(MOSS[o], MOSS[o + 1], MOSS[o + 2], a); }
+
+    // strokes gathered by colour, so that thousands of them cost a few dozen calls
+    function Batch() { this.b = []; }
+    Batch.prototype.add = function (l, k, x0, y0, x1, y1) { var i = mi(l, k); (this.b[i] || (this.b[i] = [])).push(x0, y0, x1, y1); };
+    Batch.prototype.flush = function (c, wid) {
+      c.lineWidth = wid; c.lineCap = 'round';
+      for (var i = 0; i < this.b.length; i++) {
+        var p = this.b[i];
+        if (!p || !p.length) continue;
+        c.strokeStyle = MCSS[i]; c.beginPath();
+        for (var k = 0; k < p.length; k += 4) { c.moveTo(p[k], p[k + 1]); c.lineTo(p[k + 2], p[k + 3]); }
+        c.stroke(); p.length = 0;
+      }
+    };
 
     // the set: a CRT turned a little to its right, seen slightly from above
     function geometry(w, h) {
@@ -940,311 +968,625 @@
       return { P: P, rrect: rrect, disc: disc, tube: tube, gc: gc, ga: ga, gb: gb };
     }
 
-    // moss sprites: star moss (rosettes of narrow leaves, seen obliquely) and fuzzy cushions, each in
-    // five values from shade to full sun, and a soft shadow to lay under each one
-    function sprites(S, rnd) {
-      var star = [], cush = [], lv, k;
-      for (lv = 0; lv < 5; lv++) {
-        var b = 0.36 + lv * 0.16;
-        star.push([]); cush.push([]);
-        for (k = 0; k < 4; k++) {
-          var cv = mk(S, S), c = cv.getContext('2d'), n = 9 + (rnd() * 6 | 0), R = S * 0.47, m = S / 2, leaves = [], j;
-          for (j = 0; j < n; j++) leaves.push([j / n * TAU + rnd() * 0.45, R * (0.62 + 0.38 * rnd())]);
-          leaves.sort(function (p, q) { return Math.sin(p[0]) - Math.sin(q[0]); });    // the far leaves first
-          leaves.forEach(function (lf) {
-            var ca = Math.cos(lf[0]), sa = Math.sin(lf[0]) * 0.7, L = lf[1], tx = m + ca * L, ty = m + sa * L, wv = L * 0.14;
-            var lit = b * (0.62 + 0.38 * Math.max(0, -Math.cos(lf[0] + 0.8)));    // leaves turned to the upper left catch the sun
-            var g = c.createLinearGradient(m, m, tx, ty);
-            g.addColorStop(0, green(lit * 0.3)); g.addColorStop(0.6, green(lit * 0.88)); g.addColorStop(1, green(Math.min(1, lit * 1.12)));
-            c.fillStyle = g;
-            c.beginPath(); c.moveTo(m - sa * wv * 0.3, m + ca * wv * 0.3);
-            c.quadraticCurveTo(m + ca * L * 0.5 - sa * wv, m + sa * L * 0.5 + ca * wv, tx, ty);
-            c.quadraticCurveTo(m + ca * L * 0.5 + sa * wv, m + sa * L * 0.5 - ca * wv, m + sa * wv * 0.3, m - ca * wv * 0.3);
-            c.fill();
-          });
-          c.fillStyle = green(b * 0.18); c.beginPath(); c.arc(m, m, S * 0.035, 0, TAU); c.fill();
-          star[lv].push(cv);
-          if (k > 2) continue;
-          cv = mk(S, S); c = cv.getContext('2d');
-          var g2 = c.createRadialGradient(m * 0.8, m * 0.72, R * 0.05, m, m, R * 0.92);
-          g2.addColorStop(0, green(b * 0.95)); g2.addColorStop(0.65, green(b * 0.62)); g2.addColorStop(1, green(b * 0.3, 0));
-          c.fillStyle = g2; c.beginPath(); c.ellipse(m, m, R * 0.92, R * 0.74, 0, 0, TAU); c.fill();
-          for (j = 0; j < S * 5; j++) {
-            var a = rnd() * TAU, rr = Math.sqrt(rnd()) * R * 0.9, px = m + Math.cos(a) * rr, py = m + Math.sin(a) * rr * 0.78;
-            var l2 = b * (0.75 + 0.45 * ((m - px) + (m - py)) / R * 0.6 + 0.25 * rnd());
-            c.fillStyle = green(clamp(l2, 0, 1), 0.9);
-            c.fillRect(px, py, Math.max(1, S * 0.018), Math.max(1, S * 0.03));
-          }
-          cush[lv].push(cv);
+    // how far off the ground is down the frame: level past the set, then a bank rising behind. Per row: the
+    // distance, the pixels to a unit across, how foreshortened the ground is, how far into it the row reaches,
+    // and how far out of focus it is, the set's face being in focus
+    function depth(w, h) {
+      var Yc = [-0.05, 0.15, 0.288, 0.396, 0.516, 0.695, 0.804, 0.896, 0.989, 1.06],
+        Dc = [22, 19, 15, 9.7, 6.89, 4.82, 4.07, 3.6, 3.22, 2.95],
+        Fc = [0.3, 0.15, 0.05, 0.06, 0.09, 0.15, 0.2, 0.27, 0.3, 0.31];
+      var D = new Float32Array(h), F = new Float32Array(h), S = new Float32Array(h), V = new Float32Array(h), B = new Float32Array(h), j = 0, y, v = 0;
+      for (y = 0; y < h; y++) {
+        var Y = (y + 0.5) / h;
+        while (j < Yc.length - 2 && Y > Yc[j + 1]) j++;
+        var t = clamp((Y - Yc[j]) / (Yc[j + 1] - Yc[j]), 0, 1), d = 1 / lerp(1 / Dc[j], 1 / Dc[j + 1], t), cc = 1 / d - 1 / 4.05;
+        D[y] = d; F[y] = lerp(Fc[j], Fc[j + 1], t); S[y] = 3.05 * h / d;
+        B[y] = h * 0.072 * Math.abs(cc) * (cc > 0 ? 0.6 : 1);
+      }
+      for (y = h - 1; y >= 0; y--) { V[y] = v; v += 1 / (S[y] * F[y]); }
+      return { D: D, F: F, S: S, V: V, B: B };
+    }
+
+    function boxF(src, dst, w, h, r) {
+      var tmp = new Float32Array(w * h), x, y, k, s, n = 2 * r + 1;
+      for (y = 0; y < h; y++) for (x = 0; x < w; x++) { s = 0; for (k = -r; k <= r; k++) s += src[y * w + clamp(x + k, 0, w - 1)]; tmp[y * w + x] = s / n; }
+      for (y = 0; y < h; y++) for (x = 0; x < w; x++) { s = 0; for (k = -r; k <= r; k++) s += tmp[clamp(y + k, 0, h - 1) * w + x]; dst[y * w + x] = s / n; }
+    }
+
+    // the ground on a coarse grid: cushions of moss packed together and rolling over roots, lit by the sun
+    // through the trees and by the sky. Keeps per cell its light, its kind, which way it leans and its sun
+    var SUN = [-0.55, 0.42, 0.72];    // towards the sun from the ground: left, away from us, up
+    function field(w, h, dm, N) {
+      var q = Math.max(1, Math.round(h / 440)), fw = Math.ceil(w / q) + 2, fh = Math.ceil(h / q) + 2, n = fw * fh, x, y, i, row, s, u, v;
+      var H = new Float32Array(n), Hb = new Float32Array(n), U = new Float32Array(n), W = new Float32Array(n);
+      var fl = { q: q, fw: fw, fh: fh, L: new Float32Array(n), K: new Float32Array(n), A: new Float32Array(n), Sun: new Float32Array(n) };
+      for (y = 0; y < fh; y++) {
+        row = clamp(y * q, 0, h - 1); s = dm.S[row]; v = dm.V[row];
+        for (x = 0; x < fw; x++) {
+          i = y * fw + x; u = (x * q - w * 0.5) / s;
+          var wu = u + 0.06 * N(u * 3.3 + 5.2, v * 3.3), wv = v + 0.06 * N(u * 3.3 + 9.7, v * 3.3 + 2.4);
+          U[i] = u; W[i] = v;
+          var n1 = N(wu * 5.2 + 11, wv * 5.2), n2 = N(wu * 13 + 3, wv * 13 + 7);
+          H[i] = 0.75 * Math.sqrt(n1 * n1 + 0.006) + 0.3 * Math.sqrt(n2 * n2 + 0.004) + 0.1 * N(u * 30, v * 30) + 0.3 * fbm(N, u * 1.4 + 3, v * 1.4, 2);
         }
       }
-      var sh = mk(S, S), sc = sh.getContext('2d'), rg = sc.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-      rg.addColorStop(0, 'rgba(0,8,0,0.55)'); rg.addColorStop(1, 'rgba(0,8,0,0)');
-      sc.fillStyle = rg; sc.fillRect(0, 0, S, S);
-      return { star: star, cush: cush, shadow: sh };
+      boxF(H, Hb, fw, fh, 3);    // the hollows between cushions are where the height falls below its surroundings
+      var ln = Math.hypot(SUN[0], SUN[1], SUN[2]), lx = SUN[0] / ln, ly = SUN[1] / ln, lz = SUN[2] / ln, amp = 0.13;
+      for (y = 0; y < fh; y++) {
+        row = clamp(y * q, 0, h - 1); s = dm.S[row];
+        var ku = amp * s / (2 * q), kv = ku * dm.F[row];
+        for (x = 0; x < fw; x++) {
+          i = y * fw + x;
+          var gu = (H[x < fw - 1 ? i + 1 : i] - H[x > 0 ? i - 1 : i]) * ku, gv = (H[y > 0 ? i - fw : i] - H[y < fh - 1 ? i + fw : i]) * kv;
+          var nl = 1 / Math.sqrt(gu * gu + gv * gv + 1), nx = -gu * nl, ny = -gv * nl, nz = nl;
+          u = U[i]; v = W[i];
+          var diff = Math.max(0, (nx * lx + ny * ly + nz * lz + 0.25) / 1.25), sun = smooth(-0.22, 0.2, fbm(N, u * 0.75 + 70, v * 0.75 + 20, 2));
+          var ao = clamp(1 + 5 * (H[i] - Hb[i]), 0.22, 1.25);
+          fl.L[i] = clamp((0.14 + 0.24 * nz * nz * nz + 0.7 * diff * sun) * ao, 0, 1);
+          fl.K[i] = clamp(0.5 + 0.85 * fbm(N, u * 0.9 + 40, v * 0.9 + 9, 2) + 0.12 * sun, 0, 1);
+          fl.A[i] = nx; fl.Sun[i] = sun;
+        }
+      }
+      return fl;
+    }
+    function at(fl, x, y) { return clamp(Math.round(y / fl.q), 0, fl.fh - 1) * fl.fw + clamp(Math.round(x / fl.q), 0, fl.fw - 1); }
+    // the field as a picture, drawn up to the canvas's size
+    function fieldImage(fl, w, h, rnd) {
+      var cv = mk(fl.fw, fl.fh), c = cv.getContext('2d'), id = c.createImageData(fl.fw, fl.fh), d = id.data;
+      for (var i = 0; i < fl.fw * fl.fh; i++) {
+        var o = mi(fl.L[i] * (0.74 + 0.14 * rnd()), fl.K[i]) * 3;
+        d[i * 4] = MOSS[o]; d[i * 4 + 1] = MOSS[o + 1]; d[i * 4 + 2] = MOSS[o + 2]; d[i * 4 + 3] = 255;
+      }
+      c.putImageData(id, 0, 0);
+      var out = mk(w, h), oc = out.getContext('2d');
+      oc.imageSmoothingQuality = 'high';
+      oc.drawImage(cv, -fl.q / 2, -fl.q / 2, fl.fw * fl.q, fl.fh * fl.q);
+      return out;
     }
 
-    function blade(c, x, y, len, lean, wid, tone) {
-      var tx = x + lean * len, ty = y - len * Math.sqrt(Math.max(0.2, 1 - lean * lean)), mx = x + lean * len * 0.25, my = y - len * 0.6;
+    // moss over the ground in little tufts, band by band from the back: each tuft a few short leaves splayed
+    // every way, foreshortened like the ground, taking its light from the field; now and then the sun shows
+    // through a tip
+    function strands(c, w, h, dm, fl, rnd, yA, yB, cover) {
+      var ref = 3.05 * h / 4.07, bt = new Batch(), y = yA, k, j;
+      while (y < yB) {
+        var r0 = Math.min(h - 1, y | 0), sc = dm.S[r0] / ref, len = h * 0.0052 * sc, wid = Math.max(0.6, h * 0.00105 * sc), bh = Math.max(3, Math.round(len * 1.5));
+        var sq = 0.35 + dm.F[r0] * 1.6, cnt = Math.round(cover * (1 - 0.7 * smooth(0.0015, 0.005, dm.B[r0] / h)) * w * bh / (len * len * 2.2));
+        for (k = 0; k < cnt; k++) {
+          var x = rnd() * w, yy = y + rnd() * bh, i = at(fl, x, yy), m = 2 + (rnd() * 3 | 0);
+          var l = fl.L[i] * (0.7 + 0.55 * rnd()), kd = Math.round(clamp(fl.K[i] + (rnd() - 0.5) * 0.25, 0, 1) * 4) / 4, a0 = rnd() * TAU, tip = rnd() < 0.07 * fl.Sun[i];
+          for (j = 0; j < m; j++) {
+            var a = a0 + j / m * TAU + (rnd() - 0.5) * 1.4, ll = len * (0.5 + 0.8 * rnd()), lj = tip && j === 0 ? l * 1.3 + 0.08 : l * (0.85 + 0.3 * rnd());
+            var sx = x + (rnd() - 0.5) * len * 0.8, sy = yy + (rnd() - 0.5) * len * 0.8 * sq;
+            bt.add(Math.round(clamp(lj, 0, 1) * 23) / 23, kd, sx, sy, sx + Math.cos(a) * ll + fl.A[i] * ll * 0.5, sy + Math.sin(a) * ll * sq - ll * 0.35);
+          }
+        }
+        bt.flush(c, wid);
+        y += bh;
+      }
+    }
+
+    // what has fallen on the moss: dead leaves lying flat, so squashed by the angle they are seen at, and twigs
+    function litter(c, w, h, dm, rnd, yA, yB, n) {
+      var ref = 3.05 * h / 4.07;
+      for (var k = 0; k < n; k++) {
+        var y = lerp(yA, yB, Math.pow(rnd(), 0.8)), x = rnd() * w, r0 = Math.min(h - 1, y | 0), s = dm.S[r0] / ref, F = dm.F[r0], tone = rnd();
+        if (rnd() < 0.62) {
+          var L = h * (0.008 + 0.008 * rnd()) * s;
+          c.save(); c.translate(x, y); c.scale(1, Math.min(1, F + 0.18)); c.rotate(rnd() * TAU);
+          c.fillStyle = rgb(62 + 70 * tone, 42 + 44 * tone, 22 + 20 * tone, 0.85);
+          c.beginPath(); c.moveTo(-L, 0); c.quadraticCurveTo(0, -L * 0.6, L, 0); c.quadraticCurveTo(0, L * 0.6, -L, 0); c.fill();
+          c.strokeStyle = 'rgba(30,20,10,0.45)'; c.lineWidth = Math.max(0.5, L * 0.07);
+          c.beginPath(); c.moveTo(-L * 1.1, 0); c.lineTo(L * 0.9, 0); c.stroke();
+          c.restore();
+        } else {
+          var L2 = h * (0.012 + 0.03 * rnd()) * s, a2 = rnd() * Math.PI, dx = Math.cos(a2) * L2, dy = Math.sin(a2) * L2 * (F + 0.1);
+          c.strokeStyle = rgb(40 + 30 * tone, 31 + 22 * tone, 22 + 14 * tone, 0.9); c.lineWidth = Math.max(0.6, h * 0.0014 * s); c.lineCap = 'round';
+          c.beginPath(); c.moveTo(x - dx, y - dy); c.quadraticCurveTo(x + (rnd() - 0.5) * L2 * 0.3, y + (rnd() - 0.5) * L2 * 0.1, x + dx, y + dy); c.stroke();
+        }
+      }
+    }
+
+    // a blade of grass: a long, narrowing curve, darker at its foot, and arching over if it is long enough
+    function blade(c, x, y, len, lean, droop, wid, c0, c1) {
+      var sx = Math.sin(lean), cy = Math.cos(lean), dir = sx < 0 ? -1 : 1;
+      var tx = x + sx * len + dir * droop * len * 0.55, ty = y - cy * len + droop * len * 0.75, mx = x + sx * len * 0.55, my = y - cy * len * 0.85;
       var g = c.createLinearGradient(x, y, tx, ty);
-      g.addColorStop(0, green(tone * 0.25)); g.addColorStop(0.5, green(tone * 0.9)); g.addColorStop(1, green(Math.min(1, tone * 1.1)));
+      g.addColorStop(0, c0); g.addColorStop(1, c1);
       c.fillStyle = g;
-      c.beginPath(); c.moveTo(x - wid, y); c.quadraticCurveTo(mx - wid * 0.5, my, tx, ty); c.quadraticCurveTo(mx + wid * 0.5, my, x + wid, y); c.fill();
+      c.beginPath(); c.moveTo(x - wid, y); c.quadraticCurveTo(mx - wid * 0.6, my, tx, ty); c.quadraticCurveTo(mx + wid * 0.6, my, x + wid, y); c.closePath(); c.fill();
     }
-    function tuft(c, x, y, len, n, tone, rnd, h) {
-      for (var k = 0; k < n; k++) blade(c, x + (rnd() - 0.5) * len * 0.25, y, len * (0.55 + 0.5 * rnd()), ((k + 0.5) / n - 0.5) * 1.3 + (rnd() - 0.5) * 0.3, Math.max(0.7, h * 0.0019 * (0.7 + rnd())), tone * (0.75 + 0.35 * rnd()));
-    }
-    function leaf(c, x, y, s, ang, tone) {
-      c.save(); c.translate(x, y); c.rotate(ang);
-      var g = c.createLinearGradient(0, 0, 0, -s);
-      g.addColorStop(0, green(tone * 0.45)); g.addColorStop(1, green(Math.min(1, tone * 1.08)));
-      c.fillStyle = g;
-      c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(s * 0.6, -s * 0.45, 0, -s); c.quadraticCurveTo(-s * 0.6, -s * 0.45, 0, 0); c.fill();
-      c.fillStyle = 'rgba(0,20,0,0.22)';    // the half turned away from the light
-      c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(s * 0.6, -s * 0.45, 0, -s); c.closePath(); c.fill();
-      c.strokeStyle = green(Math.min(1, tone + 0.3), 0.65); c.lineWidth = Math.max(0.8, s * 0.045);
-      c.beginPath(); c.moveTo(0, -s * 0.05); c.lineTo(0, -s * 0.85); c.stroke();
-      c.restore();
-    }
-    function clover(c, x, y, s, ang, tone) {
-      for (var k = 0; k < 3; k++) {
-        c.save(); c.translate(x, y); c.rotate(ang + k * TAU / 3); c.scale(1, 0.72);
-        var g = c.createRadialGradient(0, -s * 0.55, 0, 0, -s * 0.45, s * 0.6);
-        g.addColorStop(0, green(Math.min(1, tone * 1.1))); g.addColorStop(1, green(tone * 0.55));
-        c.fillStyle = g;
-        c.beginPath(); c.moveTo(0, 0); c.bezierCurveTo(s * 0.7, -s * 0.2, s * 0.5, -s * 1.05, 0, -s * 0.78); c.bezierCurveTo(-s * 0.5, -s * 1.05, -s * 0.7, -s * 0.2, 0, 0); c.fill();
-        c.restore();
+    // a clump of blades from nearly one root; lit is how much sun reaches it, and a few have died back to straw
+    function clump(c, x, y, len, n, rnd, wid, lit, cap) {
+      for (var k = 0; k < n; k++) {
+        var L = len * (0.35 + 0.75 * rnd()), le = (rnd() - 0.5) * 1.15, dr = rnd() < 0.35 ? rnd() * 0.45 : rnd() * 0.1, t = 0.65 + 0.45 * rnd(), c0, c1;
+        if (cap) L = Math.min(L, cap);
+        if (rnd() < 0.1) { c0 = rgb(64, 54, 30); c1 = rgb(186 * t, 166 * t, 112 * t); }
+        else { c0 = rgb(22, 30, 10); c1 = rgb(lerp(64, 158, lit) * t, lerp(82, 170, lit) * t, lerp(34, 64, lit) * t); }
+        blade(c, x + (rnd() - 0.5) * len * 0.12, y + (rnd() - 0.5) * len * 0.03, L, le, dr, wid * (0.6 + 0.6 * rnd()), c0, c1);
       }
-    }
-    function blossom(c, x, y, r, rnd) {
-      c.fillStyle = 'rgba(0,16,0,0.35)'; c.beginPath(); c.ellipse(x + r * 0.2, y + r * 0.3, r * 1.1, r * 0.8, 0, 0, TAU); c.fill();
-      for (var k = 0; k < 5; k++) {
-        var a = k / 5 * TAU + rnd() * 0.3;
-        c.fillStyle = k % 2 ? '#eef2e8' : '#fbfdf6';
-        c.beginPath(); c.ellipse(x + Math.cos(a) * r * 0.52, y + Math.sin(a) * r * 0.42, r * 0.52, r * 0.36, a, 0, TAU); c.fill();
-      }
-      c.fillStyle = '#e8d24c'; c.beginPath(); c.arc(x, y, r * 0.22, 0, TAU); c.fill();
-    }
-    // a blurred copy of part of the canvas, faded in over it: the depth of field
-    function soften(c, w, h, y0, y1, k) {
-      var sw = Math.max(8, Math.round(w / k)), sh = Math.max(8, Math.round(h / k));
-      var a = mk(sw, sh), ac = a.getContext('2d'), b = mk(w, h), bc = b.getContext('2d');
-      ac.imageSmoothingQuality = 'high'; ac.drawImage(c.canvas, 0, 0, sw, sh);
-      bc.imageSmoothingQuality = 'high'; bc.drawImage(a, 0, 0, w, h);
-      var g = bc.createLinearGradient(0, y0, 0, y1);
-      g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      bc.globalCompositeOperation = 'destination-in'; bc.fillStyle = g; bc.fillRect(0, 0, w, h);
-      c.drawImage(b, 0, 0);
     }
 
-    function housing(c, g, w, h, rnd, sp) {
-      var P = g.P, D = -0.8, k, gr;
-      var FTL = P(-0.5, 0.39, 0), FTR = P(0.5, 0.39, 0), FBR = P(0.5, -0.39, 0), FBL = P(-0.5, -0.39, 0);
-      var BTL = P(-0.43, 0.33, D), BTR = P(0.43, 0.33, D), BBL = P(-0.43, -0.37, D);
-      // its shadow on the moss, behind it and to the right
-      var s0 = P(0.3, -0.2, -0.7), rg = c.createRadialGradient(s0[0], s0[1], 0, s0[0], s0[1], h * 0.34);
-      rg.addColorStop(0, 'rgba(0,10,0,0.7)'); rg.addColorStop(1, 'rgba(0,10,0,0)');
-      c.save(); c.translate(s0[0], s0[1]); c.scale(1.7, 0.8); c.translate(-s0[0], -s0[1]);
-      c.fillStyle = rg; c.fillRect(s0[0] - h * 0.34, s0[1] - h * 0.34, h * 0.68, h * 0.68); c.restore();
-      // the cabinet: its left side, its top, then the face
-      gr = c.createLinearGradient(BTL[0], 0, FTL[0], 0);
-      gr.addColorStop(0, '#0c0d0b'); gr.addColorStop(1, '#1c1d1a');
-      poly(c, [FTL, BTL, BBL, FBL]); c.fillStyle = gr; c.fill();
-      gr = c.createLinearGradient(0, BTL[1], 0, FTL[1]);
-      gr.addColorStop(0, '#22231f'); gr.addColorStop(1, '#3d3e39');
-      poly(c, [FTL, FTR, BTR, BTL]); c.fillStyle = gr; c.fill();
-      var face = g.rrect(-0.5, -0.39, 0.5, 0.39, 0.035, 0);
-      gr = c.createLinearGradient(FTL[0], FTL[1], FBR[0], FBR[1]);
-      gr.addColorStop(0, '#3b3a36'); gr.addColorStop(0.5, '#262522'); gr.addColorStop(1, '#141311');
-      poly(c, face); c.fillStyle = gr; c.fill();
-      c.save(); poly(c, face); c.clip();
-      for (k = 0; k < 700; k++) {
-        var p0 = P(-0.5 + rnd(), -0.39 + rnd() * 0.78, 0);
-        c.fillStyle = rnd() < 0.45 ? 'rgba(255,255,240,' + (0.03 + rnd() * 0.05) + ')' : 'rgba(0,0,0,' + (0.08 + rnd() * 0.12) + ')';
-        c.beginPath(); c.arc(p0[0], p0[1], h * (0.0008 + rnd() * 0.0026), 0, TAU); c.fill();
+    // far behind and well out of focus: trunks standing against the low sun, undergrowth at their feet, the glare
+    function distance(c, w, h, rnd) {
+      [[0.035, 0.215, 0.075, 0.1], [0.255, 0.16, 0.028, 0.3], [0.455, 0.13, 0.017, 0.45], [0.665, 0.195, 0.05, 0.2], [0.905, 0.24, 0.088, 0.05]].forEach(function (t) {
+        var xb = t[0] * w, yb = t[1] * h, tw = t[2] * h, hz = t[3], xt = xb + (rnd() - 0.5) * 0.08 * yb, wt = tw * 0.82;
+        var gr = c.createLinearGradient(xb - tw / 2, 0, xb + tw / 2, 0);
+        gr.addColorStop(0, rgb(lerp(190, 214, hz), lerp(168, 196, hz), lerp(112, 146, hz)));
+        gr.addColorStop(0.16, rgb(lerp(74, 156, hz), lerp(66, 150, hz), lerp(50, 112, hz)));
+        gr.addColorStop(1, rgb(lerp(30, 132, hz), lerp(28, 128, hz), lerp(22, 98, hz)));
+        c.fillStyle = gr;
+        c.beginPath(); c.moveTo(xb - tw * 0.8, yb + tw * 0.06); c.quadraticCurveTo(xb - tw * 0.5, yb - tw * 0.35, xt - wt / 2, -h * 0.02);
+        c.lineTo(xt + wt / 2, -h * 0.02); c.quadraticCurveTo(xb + tw * 0.5, yb - tw * 0.35, xb + tw * 0.8, yb + tw * 0.06); c.closePath(); c.fill();
+        var mg = c.createLinearGradient(0, yb, 0, yb - tw * 2.4);
+        mg.addColorStop(0, rgb(58, 74, 24, 0.85 * (1 - hz))); mg.addColorStop(1, rgb(58, 74, 24, 0));
+        c.fillStyle = mg; c.fill();
+      });
+      for (var k = 0; k < 8; k++) {
+        var bx = rnd() * w, by = h * (0.17 + 0.11 * rnd()), bs = h * (0.025 + 0.04 * rnd());
+        for (var j = 0; j < 46; j++) {
+          var a = rnd() * TAU, r = bs * Math.sqrt(rnd()), x = bx + Math.cos(a) * r * 1.7, y = by - Math.abs(Math.sin(a)) * r;
+          c.fillStyle = rnd() < 0.35 ? rgb(162, 166, 78, 0.55) : rgb(34, 48, 18, 0.7);
+          c.beginPath(); c.ellipse(x, y, bs * 0.13, bs * 0.07, rnd() * Math.PI, 0, TAU); c.fill();
+        }
       }
-      // grime running down from the top edge
-      for (k = 0; k < 26; k++) {
-        var gx = -0.48 + rnd() * 0.96, a0 = P(gx, 0.39, 0), a1 = P(gx + (rnd() - 0.5) * 0.02, 0.39 - 0.05 - rnd() * 0.2, 0);
-        var sg = c.createLinearGradient(a0[0], a0[1], a1[0], a1[1]);
-        sg.addColorStop(0, 'rgba(8,14,4,0.5)'); sg.addColorStop(1, 'rgba(8,14,4,0)');
-        c.strokeStyle = sg; c.lineWidth = h * (0.002 + rnd() * 0.005);
+      c.globalCompositeOperation = 'screen';
+      var hz2 = c.createLinearGradient(0, 0, 0, h * 0.44);
+      hz2.addColorStop(0, 'rgba(222,214,160,0.5)'); hz2.addColorStop(1, 'rgba(222,214,160,0)');
+      c.fillStyle = hz2; c.fillRect(0, 0, w, h * 0.44);
+      var sg = c.createRadialGradient(w * 0.17, 0, 0, w * 0.17, 0, w * 0.42);
+      sg.addColorStop(0, 'rgba(255,244,205,0.85)'); sg.addColorStop(0.4, 'rgba(240,220,150,0.3)'); sg.addColorStop(1, 'rgba(240,220,150,0)');
+      c.fillStyle = sg; c.fillRect(0, 0, w, h * 0.6);
+      c.globalCompositeOperation = 'source-over';
+    }
+
+    // a blurred copy: halved again and again, then doubled back up, which keeps it smooth
+    function blurred(src, r) {
+      var cur = src, list = [], n = Math.max(1, Math.round(Math.log2(Math.max(1, r * 1.3)))), k;
+      for (k = 0; k < n; k++) {
+        var nx = mk(Math.max(2, Math.ceil(cur.width / 2)), Math.max(2, Math.ceil(cur.height / 2))), c = nx.getContext('2d');
+        c.imageSmoothingQuality = 'high'; c.drawImage(cur, 0, 0, nx.width, nx.height);
+        list.push(cur); cur = nx;
+      }
+      for (k = n - 1; k >= 0; k--) {
+        var up = mk(list[k].width, list[k].height), uc = up.getContext('2d');
+        uc.imageSmoothingQuality = 'high'; uc.drawImage(cur, 0, 0, up.width, up.height);
+        cur = up;
+      }
+      return cur;
+    }
+    // depth of field: blurred copies, each faded in over the rows that are that far out of focus (B, in pixels)
+    function focus(cv, B, R) {
+      var w = cv.width, h = cv.height, c = cv.getContext('2d'), prev = 0;
+      R.forEach(function (r) {
+        var keep = c.createLinearGradient(0, 0, 0, h), add = c.createLinearGradient(0, 0, 0, h), any = false;
+        for (var k = 0; k <= 64; k++) {
+          var y = Math.min(h - 1, Math.round(k / 64 * (h - 1))), a = clamp((B[y] - prev) / (r - prev), 0, 1);
+          if (a > 0) any = true;
+          keep.addColorStop(k / 64, 'rgba(0,0,0,' + (1 - a).toFixed(3) + ')'); add.addColorStop(k / 64, 'rgba(0,0,0,' + a.toFixed(3) + ')');
+        }
+        var lo = prev;
+        prev = r;
+        if (!any) return;
+        var b = blurred(cv, r - lo * 0.5), bc = b.getContext('2d');
+        bc.globalCompositeOperation = 'destination-in'; bc.fillStyle = add; bc.fillRect(0, 0, w, h);
+        c.globalCompositeOperation = 'destination-in'; c.fillStyle = keep; c.fillRect(0, 0, w, h);
+        c.globalCompositeOperation = 'lighter'; c.drawImage(b, 0, 0);
+        c.globalCompositeOperation = 'source-over';
+      });
+    }
+
+    // the sun through the leaves far behind, as soft discs of light
+    function bokeh(c, w, h, rnd) {
+      c.globalCompositeOperation = 'screen';
+      for (var k = 0; k < 24; k++) {
+        var x = w * (0.01 + 0.55 * Math.pow(rnd(), 1.4)), y = h * (0.01 + 0.25 * rnd()), r = h * (0.009 + 0.018 * rnd()), a = (0.05 + 0.16 * rnd()) * (1 - x / w);
+        var gr = c.createRadialGradient(x, y, 0, x, y, r);
+        gr.addColorStop(0, rgb(255, 242, 205, a * 0.75)); gr.addColorStop(0.82, rgb(255, 242, 205, a)); gr.addColorStop(1, rgb(255, 242, 205, 0));
+        c.fillStyle = gr; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+      }
+      c.globalCompositeOperation = 'source-over';
+    }
+
+    // the set's shadow, thrown forwards and to the right by the sun behind it
+    var LW = [-0.5, 0.75, -0.45];
+    function shade(c, w, h, g) {
+      var P = g.P, yg = -0.36;
+      function sh(x, y, z) { var t = (y - yg) / LW[1]; return P(x - LW[0] * t, yg, z - LW[2] * t); }
+      var s = mk(Math.ceil(w / 4), Math.ceil(h / 4)), sc = s.getContext('2d');
+      sc.scale(s.width / w, s.height / h);
+      poly(sc, [P(-0.5, yg, 0), sh(-0.5, 0.39, 0), sh(0.5, 0.39, 0), sh(0.43, 0.33, -0.8), P(0.43, yg, -0.8), P(-0.43, yg, -0.8)]);
+      sc.fillStyle = 'rgba(0,0,0,0.4)'; sc.fill();
+      c.drawImage(blurred(s, h * 0.009), 0, 0, w, h);
+    }
+
+    // the plastic's weathering, as one sheet over the whole set: blotches, rain streaks down from the top edge,
+    // dust, mud thrown up from the ground and green damp along the foot
+    function weather(h, N, box, topY, botY) {
+      var x0 = box[0], y0 = box[1], W = Math.ceil((box[2] - x0) / 2), H = Math.ceil((box[3] - y0) / 2);
+      var cv = mk(W, H), c = cv.getContext('2d'), id = c.createImageData(W, H), d = id.data, o = 0;
+      for (var yy = 0; yy < H; yy++) for (var xx = 0; xx < W; xx++, o += 4) {
+        var X = x0 + xx * 2, Y = y0 + yy * 2, u = X / h, v = Y / h, t0 = topY(X), fy = clamp((Y - t0) / Math.max(1, botY(X) - t0), 0, 1);
+        var bl = fbm(N, u * 7, v * 7, 4), stk = fbm(N, u * 130 + 13, v * 3, 3), sp = N(u * 170 + 3, v * 170);
+        // layers kept premultiplied, from the bottom: grime, bleaching and dust, damp, mud
+        var a = clamp(0.3 * smooth(0, 0.6, bl) + 0.4 * smooth(0.25, 0.6, stk) * (1 - smooth(0, 0.4, fy)), 0, 0.75), r = 14 * a, gg = 13 * a, b = 9 * a;
+        var ab = clamp(0.18 * smooth(-0.3, -0.65, bl) * (1 - fy) + 0.35 * smooth(0.42, 0.6, sp), 0, 1);
+        r = 156 * ab + r * (1 - ab); gg = 150 * ab + gg * (1 - ab); b = 132 * ab + b * (1 - ab); a = ab + a * (1 - ab);
+        var ad = 0.45 * smooth(0.4, 1, fy) * smooth(-0.2, 0.3, N(u * 11 + 4, v * 11));
+        r = 36 * ad + r * (1 - ad); gg = 52 * ad + gg * (1 - ad); b = 20 * ad + b * (1 - ad); a = ad + a * (1 - ad);
+        var am = 0.92 * smooth(0.8, 0.97, fy + 0.06 * bl + 0.03 * sp);
+        r = 56 * am + r * (1 - am); gg = 43 * am + gg * (1 - am); b = 28 * am + b * (1 - am); a = am + a * (1 - am);
+        if (a > 0.002) { d[o] = r / a; d[o + 1] = gg / a; d[o + 2] = b / a; d[o + 3] = a * 255; }
+      }
+      c.putImageData(id, 0, 0);
+      return { cv: cv, x: x0, y: y0, w: W * 2, h: H * 2 };
+    }
+
+    // moss built up in slices from the back; each slice is a ragged ridge, filled dark and covered in little
+    // tufts, those along its crest lit through from behind. at(s, f) gives [foot, top, height, light] for s
+    // across and f from the back (0) to the front (1)
+    function cushion(c, n, nx, at, rnd, h, kind, pat) {
+      var bt = new Batch(), len = h * 0.0042, wid = Math.max(0.6, h * 0.001);
+      for (var si = 0; si <= n; si++) {
+        var f = si / n, R = [], k, j, ymin = 1e9, ymax = -1e9, tall = 0;
+        for (k = 0; k <= nx; k++) { var r = at(k / nx, f); R.push(r); ymin = Math.min(ymin, r[1][1]); ymax = Math.max(ymax, r[0][1]); tall = Math.max(tall, r[0][1] - r[1][1]); }
+        c.beginPath(); c.moveTo(R[0][0][0], R[0][0][1]);
+        for (k = 0; k <= nx; k++) c.lineTo(R[k][1][0], R[k][1][1]);
+        for (k = nx; k >= 0; k--) c.lineTo(R[k][0][0], R[k][0][1]);
+        c.closePath();
+        var lt = R[nx >> 1][3], gr = c.createLinearGradient(0, ymin, 0, ymax + 1);
+        if (pat) {
+          c.fillStyle = pat; c.fill();
+          var dk = (1 - f) * smooth(h * 0.003, h * 0.016, tall);
+          gr.addColorStop(0, 'rgba(8,10,3,' + (0.06 * dk).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(8,10,3,' + ((0.18 + 0.2 * (1 - lt)) * dk).toFixed(3) + ')');
+        } else {
+          gr.addColorStop(0, mossCss(0.16 + 0.3 * lt * (1 - 0.4 * f), kind)); gr.addColorStop(1, mossCss(0.1 + 0.1 * lt, kind));
+        }
+        c.fillStyle = gr; c.fill();
+        for (k = 0; k < nx; k++) {
+          var A = R[k], Bq = R[k + 1];
+          if (A[2] <= 0 && Bq[2] <= 0) continue;
+          var hgt = Math.max(1, Math.abs(A[0][1] - A[1][1])), seg = Math.hypot(Bq[1][0] - A[1][0], Bq[1][1] - A[1][1]), l1 = (A[3] + Bq[3]) / 2;
+          var mc = Math.round(seg / len * 2.2 * Math.min(1, (hgt - 1) / (len * 1.5))), m = mc + Math.round(seg * hgt / (len * len * (pat ? 6 : 1.5)));
+          for (j = 0; j < m; j++) {
+            var s = rnd(), crest = j < mc, dn = crest ? rnd() * len * 0.8 : rnd() * hgt;
+            var x = lerp(A[1][0], Bq[1][0], s), y = lerp(A[1][1], Bq[1][1], s) + dn, a = rnd() * TAU, L = len * (0.5 + 0.8 * rnd());
+            var up = 1 - dn / hgt, l = crest ? lerp(0.3, pat ? 0.62 : 0.85, l1) * (1 - 0.3 * f) * (0.7 + 0.5 * rnd()) : lerp(lerp(0.12, 0.26, l1), lerp(0.24, pat ? 0.5 : 0.6, l1) * (1 - 0.3 * f), up * up) * (0.65 + 0.6 * rnd());
+            bt.add(clamp(l, 0, 1), kind + (rnd() - 0.5) * 0.25, x, y, x + Math.cos(a) * L, y + Math.sin(a) * L * 0.7 - L * 0.3);
+          }
+        }
+        bt.flush(c, wid);
+      }
+    }
+    // a patch of moss on an upright face: on(s, t) gives the point on the face; the patch is ragged round
+    // (s0, t0), better lit towards its top, its edge fringed
+    function patch(c, on, s0, t0, rs, rt, N, sd, rnd, h, l0, kind, dir) {
+      var n = 56, out = [], k, cx = on(s0, t0), bt = new Batch(), len = h * 0.0045, ymin = 1e9, ymax = -1e9;
+      for (k = 0; k < n; k++) {
+        var a = k / n * TAU, r = clamp(0.8 + 0.5 * fbm(N, Math.cos(a) * 1.7 + sd, Math.sin(a) * 1.7 + sd * 0.37, 3), 0.25, 1.4), p = on(s0 + Math.cos(a) * rs * r, t0 + Math.sin(a) * rt * r);
+        out.push(p); ymin = Math.min(ymin, p[1]); ymax = Math.max(ymax, p[1]);
+      }
+      var gr = c.createLinearGradient(0, ymin, 0, ymax);
+      gr.addColorStop(0, mossCss(l0 * 0.7, kind)); gr.addColorStop(1, mossCss(l0 * 0.3, kind));
+      poly(c, out); c.fillStyle = gr; c.fill();
+      var area = Math.abs(out.reduce(function (s, p, i) { var q = out[(i + 1) % n]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2, m = Math.round(area / (len * len * 0.7)) + n * 4;
+      for (k = 0; k < m; k++) {
+        var e = out[k % n], qq = k < n * 4 ? 0.94 + 0.1 * rnd() : Math.sqrt(rnd()), x = lerp(cx[0], e[0], qq), y = lerp(cx[1], e[1], qq);
+        var up = 1 - (y - ymin) / Math.max(1, ymax - ymin), an = rnd() * TAU, L = len * (0.5 + 0.8 * rnd()), l = l0 * (0.35 + 0.75 * up) * (0.7 + 0.55 * rnd());
+        bt.add(clamp(l, 0, 1), kind + (rnd() - 0.5) * 0.2, x, y, x + Math.cos(an) * L + Math.sin(dir) * L * 0.4, y + Math.sin(an) * L - L * 0.25);
+      }
+      bt.flush(c, Math.max(0.6, h * 0.001));
+    }
+
+    function knob(c, g, x, y, ang, h) {
+      var P = g.P, R = 0.05, Hk = 0.045, k, z;
+      var s0 = P(x + 0.012, y - 0.014, 0), sr = h * 0.062, sg = c.createRadialGradient(s0[0], s0[1], sr * 0.35, s0[0], s0[1], sr);
+      sg.addColorStop(0, 'rgba(0,0,0,0.55)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = sg; c.fillRect(s0[0] - sr, s0[1] - sr, sr * 2, sr * 2);
+      for (z = 0; z < Hk; z += Hk / 10) { poly(c, g.disc(x, y, R, z)); c.fillStyle = '#100f0e'; c.fill(); }
+      // ribs round its side, catching the sky on the side towards us
+      c.lineWidth = Math.max(0.7, h * 0.0013); c.lineCap = 'butt';
+      for (k = 0; k < 48; k++) {
+        var th = k / 48 * TAU, cs = Math.cos(th), sn = Math.sin(th);
+        if (cs > 0.3) continue;
+        var a0 = P(x + cs * R, y + sn * R, 0.003), a1 = P(x + cs * R, y + sn * R, Hk - 0.002), lit = clamp(0.5 - 0.45 * cs + 0.35 * sn, 0, 1);
+        c.strokeStyle = k % 2 ? rgb(24 + 70 * lit, 23 + 64 * lit, 21 + 54 * lit, 0.85) : 'rgba(0,0,0,0.6)';
         c.beginPath(); c.moveTo(a0[0], a0[1]); c.lineTo(a1[0], a1[1]); c.stroke();
       }
+      var cp = P(x - 0.016, y + 0.02, Hk), cg = c.createRadialGradient(cp[0], cp[1], 0, cp[0], cp[1], h * 0.05);
+      cg.addColorStop(0, '#66625a'); cg.addColorStop(0.55, '#2c2a26'); cg.addColorStop(1, '#141311');
+      poly(c, g.disc(x, y, R * 0.97, Hk)); c.fillStyle = cg; c.fill();
+      c.strokeStyle = 'rgba(210,200,178,0.22)'; c.lineWidth = Math.max(0.6, h * 0.0012); c.stroke();
+      var p0 = P(x + Math.cos(ang) * 0.008, y + Math.sin(ang) * 0.008, Hk), p1 = P(x + Math.cos(ang) * 0.04, y + Math.sin(ang) * 0.04, Hk);
+      c.strokeStyle = 'rgba(196,192,178,0.7)'; c.lineWidth = Math.max(1, h * 0.0026); c.lineCap = 'round';
+      c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.stroke();
+    }
+
+    // the set: dark brown plastic gone dull in the weather, a pitted aluminium bezel, two knobs and a grille, and
+    // moss taking it over from the top and from the ground
+    function housing(c, g, h, rnd, N, band) {
+      var P = g.P, k, gr;
+      var FTL = P(-0.5, 0.39, 0), FTR = P(0.5, 0.39, 0), FBR = P(0.5, -0.39, 0), FBL = P(-0.5, -0.39, 0);
+      var BTL = P(-0.43, 0.33, -0.8), BTR = P(0.43, 0.33, -0.8), BBL = P(-0.43, -0.37, -0.8);
+      var face = g.rrect(-0.5, -0.39, 0.5, 0.39, 0.035, 0), side = [FTL, BTL, BBL, FBL], top = [FTL, FTR, BTR, BTL];
+      // the side takes the sun, the top is bleached, the face is in its own shade, lit only by the sky
+      gr = c.createLinearGradient(BTL[0], BTL[1], FBL[0], FBL[1]);
+      gr.addColorStop(0, '#7a6c57'); gr.addColorStop(0.45, '#564b3d'); gr.addColorStop(1, '#2c2721');
+      poly(c, side); c.fillStyle = gr; c.fill();
+      poly(c, top); c.fillStyle = '#6c6355'; c.fill();
+      gr = c.createLinearGradient(FTL[0], FTL[1], FBR[0], FBR[1]);
+      gr.addColorStop(0, '#3e3b35'); gr.addColorStop(0.5, '#2c2a26'); gr.addColorStop(1, '#1c1b18');
+      poly(c, face); c.fillStyle = gr; c.fill();
+      function edge(A, B, X) { return lerp(A[1], B[1], (X - A[0]) / (B[0] - A[0])); }
+      var wx = weather(h, N, [Math.floor(BTL[0]) - 2, Math.floor(FTR[1]) - 2, Math.ceil(FBR[0]) + 2, Math.ceil(FBL[1]) + 2],
+        function (X) { return X < FTL[0] ? edge(BTL, FTL, X) : edge(FTL, FTR, X); }, function (X) { return X < FBL[0] ? edge(BBL, FBL, X) : edge(FBL, FBR, X); });
+      [side, top, face].forEach(function (f) { c.save(); poly(c, f); c.clip(); c.drawImage(wx.cv, wx.x, wx.y, wx.w, wx.h); c.restore(); });
+      // scratches across the face, and the corners worn pale where it has been knocked
+      c.save(); poly(c, face); c.clip(); c.lineCap = 'round';
+      for (k = 0; k < 70; k++) {
+        var p0 = P(-0.48 + rnd() * 0.96, -0.3 + rnd() * 0.66, 0), L = h * (0.008 + 0.035 * rnd()), an = (rnd() - 0.5) * 0.7 + (rnd() < 0.3 ? Math.PI / 2 : 0);
+        c.strokeStyle = rgb(196, 190, 174, 0.04 + 0.08 * rnd()); c.lineWidth = Math.max(0.5, h * 0.0006);
+        c.beginPath(); c.moveTo(p0[0], p0[1]); c.quadraticCurveTo(p0[0] + Math.cos(an) * L * 0.5, p0[1] + Math.sin(an) * L * 0.5 + (rnd() - 0.5) * L * 0.1, p0[0] + Math.cos(an) * L, p0[1] + Math.sin(an) * L); c.stroke();
+      }
       c.restore();
-      c.lineWidth = Math.max(1, h * 0.0022); c.strokeStyle = 'rgba(225,225,210,0.35)';
-      c.beginPath(); c.moveTo(FBL[0], FBL[1] - h * 0.02); c.lineTo(FTL[0], FTL[1] + h * 0.01); c.lineTo(FTR[0] - h * 0.01, FTR[1]); c.stroke();
-      // a silver frame round the tube, the dark recess, then the dead glass the frames will light
+      // the sun catching the top edge and the corner where the face turns to the side
+      c.lineCap = 'round';
+      gr = c.createLinearGradient(FTL[0], 0, FTR[0], 0);
+      gr.addColorStop(0, 'rgba(255,232,184,0.7)'); gr.addColorStop(1, 'rgba(255,232,184,0.12)');
+      c.strokeStyle = gr; c.lineWidth = Math.max(1, h * 0.0022);
+      c.beginPath(); c.moveTo(FTL[0] + h * 0.012, FTL[1] + 0.5); c.lineTo(FTR[0] - h * 0.01, FTR[1] + 0.5); c.stroke();
+      gr = c.createLinearGradient(0, FTL[1], 0, FBL[1]);
+      gr.addColorStop(0, 'rgba(255,232,184,0.55)'); gr.addColorStop(1, 'rgba(255,232,184,0.04)');
+      c.strokeStyle = gr; c.lineWidth = Math.max(1, h * 0.0018);
+      c.beginPath(); c.moveTo(FTL[0] + 0.5, FTL[1] + h * 0.012); c.lineTo(FBL[0] + 0.5, FBL[1] - h * 0.02); c.stroke();
+      // the bezel round the tube: dull aluminium in the shade, pitted, a lip of light where it turns to the sky
+      var outer = g.tube(0.05), inner = g.tube(0.036);
       gr = c.createLinearGradient(0, P(0, 0.33, 0)[1], 0, P(0, -0.3, 0)[1]);
-      gr.addColorStop(0, '#d4d5cd'); gr.addColorStop(0.5, '#9b9c95'); gr.addColorStop(1, '#5f605b');
-      poly(c, g.tube(0.05)); c.fillStyle = gr; c.fill();
-      poly(c, g.tube(0.036)); c.fillStyle = '#121311'; c.fill();
-      poly(c, g.tube(0.01)); c.fillStyle = '#040504'; c.fill();
-      poly(c, g.tube(0)); c.fillStyle = '#0a110b'; c.fill();
-      // the controls: a badge, two knobs, a speaker grille
-      poly(c, [P(0.32, 0.335, 0), P(0.43, 0.335, 0), P(0.43, 0.315, 0), P(0.32, 0.315, 0)]); c.fillStyle = '#a3a49c'; c.fill();
-      [[0.375, 0.2, 1.0], [0.375, 0.03, 2.3]].forEach(function (kb) {
-        poly(c, g.disc(kb[0] + 0.014, kb[1] - 0.016, 0.056, 0)); c.fillStyle = 'rgba(0,0,0,0.5)'; c.fill();
-        for (var z = 0; z <= 0.04; z += 0.008) { poly(c, g.disc(kb[0], kb[1], 0.05, z)); c.fillStyle = '#0e0e0d'; c.fill(); }
-        var cp = P(kb[0] - 0.02, kb[1] + 0.02, 0.045), cg = c.createRadialGradient(cp[0], cp[1], 0, cp[0], cp[1], h * 0.045);
-        cg.addColorStop(0, '#6a6964'); cg.addColorStop(1, '#1a1917');
-        poly(c, g.disc(kb[0], kb[1], 0.045, 0.045)); c.fillStyle = cg; c.fill();
-        var p0 = P(kb[0], kb[1], 0.045), p1 = P(kb[0] + Math.cos(kb[2]) * 0.036, kb[1] + Math.sin(kb[2]) * 0.036, 0.045);
-        c.strokeStyle = '#d8d8cf'; c.lineWidth = Math.max(1, h * 0.003); c.lineCap = 'round';
-        c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.stroke();
-      });
+      gr.addColorStop(0, '#a3a39b'); gr.addColorStop(0.45, '#7a7a73'); gr.addColorStop(1, '#4a4a45');
+      poly(c, outer); c.fillStyle = gr; c.fill();
+      c.save(); c.beginPath(); outer.forEach(function (q, i) { if (i) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); }); c.closePath();
+      inner.forEach(function (q, i) { if (i) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); }); c.closePath(); c.clip('evenodd');
+      c.globalAlpha = 0.7; c.drawImage(wx.cv, wx.x, wx.y, wx.w, wx.h); c.globalAlpha = 1;
+      for (k = 0; k < 120; k++) {
+        var th = rnd() * TAU, cs = Math.cos(th), sn = Math.sin(th), rr = 0.037 + rnd() * 0.012;
+        var pp = P(g.gc[0] + (g.ga + rr) * Math.sign(cs) * Math.pow(Math.abs(cs), 0.42), g.gc[1] + (g.gb + rr) * Math.sign(sn) * Math.pow(Math.abs(sn), 0.42), 0);
+        c.fillStyle = rnd() < 0.5 ? 'rgba(225,225,215,0.22)' : 'rgba(20,20,16,0.4)';
+        c.beginPath(); c.arc(pp[0], pp[1], h * (0.0006 + 0.001 * rnd()), 0, TAU); c.fill();
+      }
+      c.restore();
+      var lip = g.tube(0.047, Math.PI * 0.52, Math.PI * 1.12);
+      c.strokeStyle = 'rgba(240,238,226,0.45)'; c.lineWidth = Math.max(0.8, h * 0.0014);
+      c.beginPath(); lip.forEach(function (q, i) { if (i) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); }); c.stroke();
+      poly(c, inner); c.fillStyle = '#141412'; c.fill();
+      // the recess is darker under the bezel's top, which overhangs it
+      gr = c.createLinearGradient(0, P(0, 0.3, 0)[1], 0, P(0, 0.2, 0)[1]);
+      gr.addColorStop(0, 'rgba(0,0,0,0.6)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      c.fillStyle = gr; c.fill();
+      poly(c, g.tube(0.01)); c.fillStyle = '#070807'; c.fill();
+      poly(c, g.tube(0)); c.fillStyle = '#0a0d0b'; c.fill();
+      // the controls: a badge, two knobs, a grille with dust in the lips of its slots
+      var bd = [P(0.32, 0.336, 0), P(0.43, 0.336, 0), P(0.43, 0.314, 0), P(0.32, 0.314, 0)];
+      gr = c.createLinearGradient(bd[0][0], bd[0][1], bd[2][0], bd[2][1]);
+      gr.addColorStop(0, '#9a978c'); gr.addColorStop(1, '#5a5852');
+      poly(c, bd); c.fillStyle = gr; c.fill(); c.strokeStyle = 'rgba(0,0,0,0.45)'; c.lineWidth = Math.max(0.6, h * 0.001); c.stroke();
+      [0.328, 0.422].forEach(function (sx) { var sp = P(sx, 0.325, 0); c.fillStyle = '#393731'; c.beginPath(); c.arc(sp[0], sp[1], h * 0.0017, 0, TAU); c.fill(); });
+      knob(c, g, 0.375, 0.2, 1.0, h);
+      knob(c, g, 0.375, 0.03, 2.3, h);
+      c.lineCap = 'round';
       for (k = 0; k < 7; k++) {
-        var yy = -0.1 - k * 0.032, q0 = P(0.31, yy, 0), q1 = P(0.44, yy, 0), d0 = P(0.31, yy - 0.006, 0), d1 = P(0.44, yy - 0.006, 0);
-        c.lineCap = 'round';
-        c.strokeStyle = 'rgba(255,255,235,0.1)'; c.lineWidth = Math.max(1, h * 0.002);
+        var yy = -0.1 - k * 0.032, q0 = P(0.31, yy, 0), q1 = P(0.44, yy, 0), d0 = P(0.31, yy - 0.0072, 0), d1 = P(0.44, yy - 0.0072, 0);
+        c.strokeStyle = 'rgba(200,190,166,0.16)'; c.lineWidth = Math.max(0.8, h * 0.0015);
         c.beginPath(); c.moveTo(d0[0], d0[1]); c.lineTo(d1[0], d1[1]); c.stroke();
-        c.strokeStyle = '#050505'; c.lineWidth = Math.max(1, h * 0.0055);
+        c.strokeStyle = '#070706'; c.lineWidth = Math.max(1, h * 0.0058);
         c.beginPath(); c.moveTo(q0[0], q0[1]); c.lineTo(q1[0], q1[1]); c.stroke();
       }
-      // moss has taken the top, and creeps over its front edge and up its side
-      for (k = 0; k < 260; k++) {
-        var u = Math.pow(rnd(), 1.5), zz = -rnd() * 0.78, pp = P(-0.5 + u * (1 - zz * 0.1), 0.39, zz), r = h * (0.006 + 0.012 * rnd()) * (1.2 - u * 0.5);
-        var set = rnd() < 0.5 ? sp.cush : sp.star, lv = clamp(Math.round(3.2 - u * 2 + (rnd() - 0.5) * 1.5), 0, 4);
-        c.drawImage(set[lv][rnd() * set[lv].length | 0], pp[0] - r, pp[1] - r * 1.2, r * 2, r * 2);
-      }
-      for (k = 0; k < 40; k++) {
-        var ue = Math.pow(rnd(), 1.4), pe = P(-0.5 + ue * 0.8, 0.39 - rnd() * 0.03, 0), re = h * (0.005 + 0.008 * rnd());
-        c.drawImage(sp.star[clamp(3 - (ue * 3 | 0), 0, 4)][k % 4], pe[0] - re, pe[1] - re, re * 2, re * 2);
-      }
-      for (k = 0; k < 120; k++) {
-        var vz = -rnd() * 0.8, vy = -0.39 + Math.pow(rnd(), 2) * 0.35, pv = P(-0.5 + vz * 0.0875, vy, vz), rv = h * (0.007 + 0.01 * rnd());
-        c.drawImage(sp.star[clamp(1 + (rnd() * 2.4 | 0), 0, 4)][k % 4], pv[0] - rv, pv[1] - rv, rv * 2, rv * 2);
-      }
-      // ivy trails down its side
-      var v0 = P(-0.5, 0.39, -0.15), v1 = P(-0.48, -0.05, -0.35), v2 = P(-0.45, -0.37, -0.7);
-      c.strokeStyle = green(0.28); c.lineWidth = Math.max(1, h * 0.002);
-      c.beginPath(); c.moveTo(v0[0], v0[1]); c.quadraticCurveTo(v1[0], v1[1], v2[0], v2[1]); c.stroke();
-      for (k = 0; k < 16; k++) {
-        var s = k / 15, ix = (1 - s) * (1 - s) * v0[0] + 2 * (1 - s) * s * v1[0] + s * s * v2[0], iy = (1 - s) * (1 - s) * v0[1] + 2 * (1 - s) * s * v1[1] + s * s * v2[1];
-        leaf(c, ix, iy, h * (0.016 + 0.012 * rnd()), (k % 2 ? 1 : -1) * (0.6 + 0.5 * rnd()) + Math.PI, 0.5 + 0.4 * rnd());
-      }
-    }
-
-    async function background(w, h, g, rnd, N, sp, S) {
-      var cv = mk(w, h), c = cv.getContext('2d'), k, x, y, X, Y;
-      // the ground under it all: mounds of moss lit from the upper left, worked out small and drawn up
-      var lw = Math.max(80, Math.round(w / 8)), lh = Math.round(lw * h / w), lm = new Float32Array(lw * lh);
-      var lc = mk(lw, lh), lx = lc.getContext('2d'), li = lx.createImageData(lw, lh), e = 1.5 / lw;
-      function H(X, Y) { return 0.75 * fbm(N, X * 3.4, Y * 5.6, 4) + 0.25 * fbm(N, X * 11 + 7, Y * 17 + 3, 2); }
-      for (y = 0; y < lh; y++) for (x = 0; x < lw; x++) {
-        X = x / lw; Y = y / lh;
-        var dx = H(X + e, Y) - H(X - e, Y), dy = H(X, Y + e) - H(X, Y - e);
-        var v = clamp(0.22 + 0.6 * clamp(0.5 + (dx * 0.75 + dy * 0.66) * 4, 0, 1) + 0.18 * H(X, Y), 0, 1);
-        lm[y * lw + x] = v;
-        var q = clamp(Math.round(v * 0.55 * 255), 0, 255) * 3, o = (y * lw + x) * 4;
-        li.data[o] = LUT[q]; li.data[o + 1] = LUT[q + 1]; li.data[o + 2] = LUT[q + 2]; li.data[o + 3] = 255;
-      }
-      lx.putImageData(li, 0, 0);
-      c.imageSmoothingQuality = 'high';
-      c.drawImage(lc, 0, 0, w, h);
-      function light(px, py) { return lm[clamp(py / h * lh | 0, 0, lh - 1) * lw + clamp(px / w * lw | 0, 0, lw - 1)]; }
-      await tick();
-      // moss over all of it, back to front, larger towards us, in drifts of star moss and cushions
-      var items = [];
-      for (y = -S * 0.3; y < h + S * 0.3;) {
-        var rad = h * (0.011 + 0.022 * clamp(y / h, 0, 1)), step = rad * 0.95;
-        for (x = -rad + rnd() * step; x < w + rad; x += step * (0.7 + 0.6 * rnd())) items.push([x + (rnd() - 0.5) * step, y + (rnd() - 0.5) * step * 0.6, rad * (0.75 + 0.5 * rnd())]);
-        y += step * 0.55;
-      }
-      items.sort(function (p, q) { return p[1] - q[1]; });
-      items.forEach(function (it) {
-        var px = it[0], py = it[1], r = it[2];
-        var set = fbm(N, px / w * 4 + 20, py / h * 6, 2) > 0.2 ? sp.cush : sp.star, lv = clamp(Math.round(light(px, py) * 4.6 - 0.6 + (rnd() - 0.5) * 1.3), 0, 4);
-        c.drawImage(sp.shadow, px - r * 0.9, py - r * 0.5, r * 2.4, r * 2);
-        c.drawImage(set[lv][rnd() * set[lv].length | 0], px - r, py - r, r * 2, r * 2);
-      });
-      await tick();
-      // ground cover in drifts: clover and small leaves, more of it lower down
-      for (k = 0; k < 900; k++) {
-        x = rnd() * w; y = h * Math.pow(rnd(), 0.7);
-        if (fbm(N, x / w * 3 + 40, y / h * 4, 2) < -0.05) continue;
-        var s = h * (0.011 + 0.016 * rnd()) * (0.6 + 0.8 * y / h), tone = (0.45 + 0.5 * rnd()) * (0.55 + 0.6 * light(x, y));
-        if (rnd() < 0.6) clover(c, x, y, s, rnd() * TAU, tone); else leaf(c, x, y, s * 1.4, (rnd() - 0.5) * 1.8, tone);
-      }
-      // small white flowers, alone and in loose clusters
-      for (k = 0; k < 34; k++) {
-        x = rnd() * w; y = h * (0.06 + 0.9 * rnd());
-        var nb = rnd() < 0.4 ? 3 + (rnd() * 5 | 0) : 1, br = h * (0.005 + 0.004 * rnd()) * (0.7 + 0.6 * y / h);
-        for (var b2 = 0; b2 < nb; b2++) blossom(c, x + (rnd() - 0.5) * br * 6 * (nb > 1), y + (rnd() - 0.5) * br * 4 * (nb > 1), br, rnd);
-      }
-      await tick();
-      // tufts of grass, longer and thicker towards us
-      for (k = 0; k < 520; k++) {
-        x = rnd() * w; y = h * (0.04 + 0.98 * Math.pow(rnd(), 0.75));
-        var near = y / h;
-        tuft(c, x, y, h * (0.03 + 0.07 * rnd()) * (0.45 + 1.0 * near), 4 + (rnd() * 8 | 0), (0.45 + 0.5 * rnd()) * (0.6 + 0.5 * light(x, y)), rnd, h);
-      }
-      housing(c, g, w, h, rnd, sp);
-      await tick();
-      // the far moss falls out of focus; sunlight pools from the upper left; the corners go dark
-      soften(c, w, h, h * 0.02, h * 0.3, 7);
-      var sl = c.createRadialGradient(w * 0.28, h * 0.12, 0, w * 0.28, h * 0.12, h * 0.95);
-      sl.addColorStop(0, 'rgba(255,255,170,0.42)'); sl.addColorStop(1, 'rgba(255,255,170,0)');
-      c.globalCompositeOperation = 'overlay'; c.fillStyle = sl; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-over';
-      var vg = c.createRadialGradient(w * 0.5, h * 0.5, h * 0.3, w * 0.5, h * 0.5, h * 1.05);
-      vg.addColorStop(0, 'rgba(0,10,0,0)'); vg.addColorStop(1, 'rgba(0,10,0,0.6)');
-      c.fillStyle = vg; c.fillRect(0, 0, w, h);
-      return cv;
-    }
-
-    function foreground(w, h, g, rnd, sp) {
-      var cv = mk(w, h), c = cv.getContext('2d'), P = g.P, k, x, y;
-      // grass and leaves in front of the set, burying its foot
-      var gl = P(-0.45, 0, 0)[0], gr = P(0.5, 0, 0)[0], low = P(0, -0.25, 0)[1];
-      for (k = 0; k < 260; k++) {
-        x = w * (0.2 + 0.62 * rnd()); y = h * (0.7 + 0.34 * Math.pow(rnd(), 0.8));
-        var len = h * (0.035 + 0.09 * rnd()) * (0.7 + 0.8 * (y / h - 0.7) / 0.34);
-        if (x > gl && x < gr) len = Math.min(len, y - low + h * 0.02);    // keep the picture mostly clear
-        tuft(c, x, y, len, 3 + (rnd() * 6 | 0), 0.55 + 0.4 * rnd(), rnd, h);
-      }
-      for (k = 0; k < 130; k++) {
-        x = w * (0.22 + 0.58 * rnd()); y = h * (0.74 + 0.3 * rnd());
-        if (rnd() < 0.5) clover(c, x, y, h * (0.016 + 0.014 * rnd()), rnd() * TAU, 0.5 + 0.45 * rnd());
-        else leaf(c, x, y, h * (0.022 + 0.02 * rnd()), (rnd() - 0.5) * 1.4, 0.5 + 0.45 * rnd());
-      }
-      for (k = 0; k < 60; k++) {
-        var pp = P(-0.5 + rnd() * 1.0, -0.39, 0.02 + rnd() * 0.08), r = h * (0.008 + 0.012 * rnd());
-        c.drawImage(sp.star[2 + (rnd() * 3 | 0)][k % 4], pp[0] - r, pp[1] - r * 1.3, r * 2, r * 2);
-      }
-      var vg = c.createRadialGradient(w * 0.5, h * 0.5, h * 0.3, w * 0.5, h * 0.5, h * 1.05);
-      vg.addColorStop(0, 'rgba(0,10,0,0)'); vg.addColorStop(1, 'rgba(0,10,0,0.6)');
-      c.globalCompositeOperation = 'source-atop'; c.fillStyle = vg; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'source-over';
-      return cv;
-    }
-    // the glass: a broad sheen, and a thin bright edge of sky along its top left
-    function sheen(w, h, g) {
-      var cv = mk(w, h), c = cv.getContext('2d'), P = g.P;
-      c.save(); poly(c, g.tube(0)); c.clip();
-      var A = P(-0.42, 0.3, 0), B = P(0.05, -0.1, 0), rg = c.createLinearGradient(A[0], A[1], B[0], B[1]);
-      rg.addColorStop(0, 'rgba(255,255,255,0.17)'); rg.addColorStop(0.5, 'rgba(255,255,255,0.04)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
-      c.fillStyle = rg; c.fillRect(0, 0, w, h);
-      var arc = g.tube(-0.02, Math.PI * 0.55, Math.PI * 1.1);
-      c.strokeStyle = 'rgba(255,255,255,0.22)'; c.lineWidth = Math.max(1, h * 0.004); c.lineCap = 'round';
-      c.beginPath(); arc.forEach(function (q, i) { if (i) c.lineTo(q[0], q[1]); else c.moveTo(q[0], q[1]); }); c.stroke();
+      // moss: a cushion along the top, thick at the left and thinning to bare plastic at the right
+      var tp = c.createPattern(band, 'repeat'), ty = P(0, 0.42, -0.2)[1] - band.height * 0.3;
+      tp.setTransform(new DOMMatrix([1, 0, 0, 1, 0, ty]));
+      cushion(c, 9, Math.max(40, Math.round(h * 0.09)), function (s, f) {
+        var z = lerp(-0.74, -0.01, f), hw = 0.5 + 0.0875 * z, x = lerp(-hw - 0.015, hw * 0.88, s), yb = 0.39 + 0.075 * z;
+        var e = smooth(0.4, 0.12, x) * smooth(-hw - 0.02, -hw + 0.04, x) * smooth(-0.8, -0.6, z);
+        var t = Math.max(0, (0.012 + 0.046 * smooth(0.2, 0.85, 0.5 + 0.5 * fbm(N, x * 13 + 31, z * 13, 3))) * e - 0.003);
+        return [P(x, yb, z), P(x, yb + t, z), t, 0.75 + 0.25 * smooth(0.2, -0.3, x)];
+      }, rnd, h, 0.55, tp);
+      // patches on the side, which gets the sun, and on the face, which does not
+      function sideAt(s, t) { var z = -0.8 * s, x = -0.5 + 0.0875 * s, y0 = -0.39 + 0.025 * s, y1 = 0.39 - 0.075 * s; return P(x, lerp(y0, y1, t), z); }
+      function faceAt(s, t) { return P(lerp(-0.5, 0.5, s), lerp(-0.39, 0.39, t), 0); }
+      c.save(); poly(c, side); c.clip();
+      patch(c, sideAt, 0.3, 0.965, 0.3, 0.05, N, 5.7, rnd, h, 0.7, 0.6, -0.5);
+      c.restore(); c.save(); poly(c, face); c.clip();
+      patch(c, faceAt, 0.025, 0.08, 0.07, 0.11, N, 8.3, rnd, h, 0.44, 0.45, -0.2);
+      patch(c, faceAt, 0.04, 0.975, 0.09, 0.04, N, 9.9, rnd, h, 0.36, 0.5, 0);
+      patch(c, faceAt, 0.95, 0.07, 0.09, 0.07, N, 12.4, rnd, h, 0.3, 0.4, 0.3);
+      patch(c, faceAt, 0.86, 0.2, 0.03, 0.018, N, 14.2, rnd, h, 0.3, 0.45, 0);
       c.restore();
+    }
+
+    // the light in the air, laid over each frame once it is put together: a warm haze from the sun's side,
+    // the corners falling dark, and a little grain, fixed in place
+    function grain(rnd) {
+      var gn = mk(256, 256), gc = gn.getContext('2d'), gi = gc.createImageData(256, 256);
+      for (var i = 0; i < 65536; i++) { var v = 128 + (rnd() + rnd() - 1) * 90; gi.data[i * 4] = gi.data[i * 4 + 1] = gi.data[i * 4 + 2] = v; gi.data[i * 4 + 3] = 255; }
+      gc.putImageData(gi, 0, 0);
+      return gn;
+    }
+    function grade(out, st, w, h, r) {
+      var q = st.air;
+      if (q.ctx !== out) {
+        q.ctx = out;
+        q.haze = out.createRadialGradient(w * 0.16, -h * 0.05, 0, w * 0.16, -h * 0.05, h * 1.15);
+        q.haze.addColorStop(0, 'rgba(255,228,170,0.26)'); q.haze.addColorStop(0.5, 'rgba(255,220,150,0.06)'); q.haze.addColorStop(1, 'rgba(255,220,150,0)');
+        q.vig = out.createRadialGradient(w * 0.5, h * 0.5, h * 0.36, w * 0.5, h * 0.5, h * 1.08);
+        q.vig.addColorStop(0, 'rgba(6,8,4,0)'); q.vig.addColorStop(1, 'rgba(6,8,4,0.6)');
+      }
+      out.save(); out.beginPath(); out.rect(r[0], r[1], r[2], r[3]); out.clip();
+      out.globalCompositeOperation = 'screen'; out.fillStyle = q.haze; out.fillRect(r[0], r[1], r[2], r[3]);
+      out.globalCompositeOperation = 'source-over'; out.fillStyle = q.vig; out.fillRect(r[0], r[1], r[2], r[3]);
+      out.globalCompositeOperation = 'overlay'; out.globalAlpha = 0.09;
+      for (var y = Math.floor(r[1] / 256) * 256; y < r[1] + r[3]; y += 256) for (var x = Math.floor(r[0] / 256) * 256; x < r[0] + r[2]; x += 256) out.drawImage(q.grain, x, y);
+      out.restore();
+    }
+
+    async function background(w, h, g, dm, fl, N, rnd) {
+      var cv = mk(w, h), c = cv.getContext('2d'), k;
+      c.drawImage(fieldImage(fl, w, h, rnd), 0, 0);
+      distance(c, w, h, rnd);
+      await tick();
+      litter(c, w, h, dm, rnd, h * 0.5, h * 1.02, 220);
+      strands(c, w, h, dm, fl, rnd, Math.round(h * 0.46), h + 4, 2.2);
+      await tick();
+      // grass coming up through the moss here and there, more of it away from the set
+      for (k = 0; k < 150; k++) {
+        var y = h * (0.5 + 0.5 * Math.pow(rnd(), 0.7)), x = rnd() * w, sc = dm.S[Math.min(h - 1, y | 0)] / (3.05 * h / 4.07);
+        if (rnd() < 0.5 && x > w * 0.28 && x < w * 0.8) continue;
+        var i = at(fl, x, y);
+        clump(c, x, y, h * (0.03 + 0.05 * rnd()) * sc, 2 + (rnd() * 6 | 0), rnd, Math.max(0.5, h * 0.0014 * sc), fl.Sun[i]);
+      }
+      var band = mk(w, Math.round(h * 0.08));
+      band.getContext('2d').drawImage(cv, 0, Math.round(h * 0.865), w, band.height, 0, 0, w, band.height);
+      shade(c, w, h, g);
+      await tick();
+      focus(cv, dm.B, [h * 0.003, h * 0.0068, h * 0.0145]);
+      bokeh(c, w, h, rnd);
+      var ground = mk(w, h);
+      ground.getContext('2d').drawImage(cv, 0, 0);
+      await tick();
+      housing(c, g, h, rnd, N, band);
+      return { cv: cv, ground: ground };
+    }
+
+    function foreground(w, h, g, N, rnd, ground) {
+      var cv = mk(w, h), c = cv.getContext('2d'), P = g.P, k, x, z, gl = g.gc[0] - g.ga - 0.02, gr = g.gc[0] + g.ga + 0.02, glassLow = g.gc[1] - g.gb;
+      var pat = c.createPattern(ground, 'no-repeat');
+      // moss banked up against the set's side, which is in the sun
+      cushion(c, 6, Math.max(30, Math.round(h * 0.05)), function (s, f) {
+        var z0 = lerp(-0.82, 0.02, s), x0 = -0.5 - 0.0875 * Math.min(0, z0) - f * 0.26, e = smooth(-0.82, -0.66, z0);
+        var t = Math.max(0, (0.012 + 0.06 * smooth(0.15, 0.9, 0.5 + 0.5 * fbm(N, z0 * 9 + 20, f * 2, 3))) * e * Math.pow(1 - f, 1.4) - 0.003);
+        return [P(x0, -0.36, z0), P(x0, -0.36 + t, z0), t, 0.85];
+      }, rnd, h, 0.55, pat);
+      // and against its foot, out from the face towards us; the set shades all but its left end
+      cushion(c, 7, Math.max(60, Math.round(h * 0.12)), function (s, f) {
+        var x0 = lerp(-0.7, 0.74, s), z0 = f * 0.34, e = smooth(-0.7, -0.5, x0) * smooth(0.74, 0.55, x0);
+        var t = Math.max(0, (0.012 + 0.058 * smooth(0.15, 0.9, 0.5 + 0.5 * fbm(N, x0 * 9 + 50, z0 * 9, 3))) * e * Math.pow(1 - f, 1.4) - 0.003);
+        return [P(x0, -0.36, z0), P(x0, -0.36 + t, z0), t, 0.2 + 0.8 * smooth(-0.34, -0.62, x0 - z0 * 0.5 + 0.12 * N(x0 * 6, z0 * 6))];
+      }, rnd, h, 0.5, pat);
+      // grass from the bank and the ground in front, a few blades reaching over the foot of the glass
+      for (k = 0; k < 120; k++) {
+        x = -0.75 + 1.55 * rnd(); z = 0.02 + 0.4 * Math.pow(rnd(), 1.2);
+        var root = P(x, -0.34, z), sc = 3.05 * h / (4.07 - z * 0.94) / (3.05 * h / 4.07), lit = smooth(-0.4, -0.62, x - z * 0.5);
+        var cap = null;
+        if (x > gl && x < gr) cap = Math.max(h * 0.01, root[1] - P(x, glassLow + 0.07, 0)[1]);
+        clump(c, root[0], root[1], h * (0.04 + 0.06 * rnd()) * sc, 2 + (rnd() * 5 | 0), rnd, h * 0.0019 * sc, lit, cap);
+      }
+      // the nearest grass, out of focus
+      var near = mk(w, h), nc = near.getContext('2d');
+      for (k = 0; k < 46; k++) {
+        var side = rnd() < 0.5, nx = side ? w * (0.0 + 0.24 * rnd()) : w * (0.78 + 0.24 * rnd()), ny = h * (1.0 + 0.05 * rnd());
+        clump(nc, nx, ny, h * (0.12 + 0.16 * rnd()), 2 + (rnd() * 3 | 0), rnd, h * 0.0042, side ? 0.8 : 0.4);
+      }
+      for (k = 0; k < 14; k++) clump(nc, w * (0.3 + 0.45 * rnd()), h * 1.02, h * (0.04 + 0.06 * rnd()), 2 + (rnd() * 3 | 0), rnd, h * 0.004, 0.3);
+      c.drawImage(blurred(near, h * 0.0055), 0, 0);
+      return cv;
+    }
+
+    // the glass: the bright canopy behind us reflected faintly across its top, a lip of light on its upper
+    // edge, dust and dried rain spots, and a film of dirt along its foot
+    function sheen(w, h, g, rnd) {
+      var cv = mk(w, h), c = cv.getContext('2d'), P = g.P, k, q;
+      c.save(); poly(c, g.tube(0)); c.clip();
+      var A = P(-0.32, 0.34, 0), B = P(-0.02, -0.14, 0), rg = c.createLinearGradient(A[0], A[1], B[0], B[1]);
+      rg.addColorStop(0, 'rgba(226,236,214,0.17)'); rg.addColorStop(0.45, 'rgba(226,236,214,0.05)'); rg.addColorStop(1, 'rgba(226,236,214,0)');
+      c.fillStyle = rg; c.fillRect(0, 0, w, h);
+      var lo = P(0, g.gc[1] - g.gb, 0)[1], hi = P(0, g.gc[1] - g.gb * 0.55, 0)[1], fg = c.createLinearGradient(0, lo, 0, hi);
+      fg.addColorStop(0, 'rgba(92,84,60,0.28)'); fg.addColorStop(1, 'rgba(92,84,60,0)');
+      c.fillStyle = fg; c.fillRect(0, hi, w, lo - hi + 2);
+      for (k = 0; k < 1100; k++) {
+        q = P(g.gc[0] + (rnd() - 0.5) * 2 * g.ga, g.gc[1] + (rnd() - 0.5) * 2 * g.gb, 0);
+        c.fillStyle = rgb(222, 226, 210, 0.05 + 0.2 * rnd() * rnd()); c.beginPath(); c.arc(q[0], q[1], h * (0.0004 + 0.001 * rnd() * rnd()), 0, TAU); c.fill();
+      }
+      c.lineWidth = Math.max(0.5, h * 0.0006);
+      for (k = 0; k < 70; k++) {
+        q = P(g.gc[0] + (rnd() - 0.5) * 2 * g.ga, g.gc[1] + (rnd() - 0.5) * 2 * g.gb, 0);
+        c.strokeStyle = rgb(210, 214, 198, 0.04 + 0.07 * rnd()); c.beginPath(); c.arc(q[0], q[1], h * (0.002 + 0.004 * rnd()), 0, TAU); c.stroke();
+      }
+      var arc = g.tube(-0.012, Math.PI * 0.58, Math.PI * 1.08);
+      c.strokeStyle = 'rgba(255,250,232,0.2)'; c.lineWidth = Math.max(1, h * 0.003); c.lineCap = 'round';
+      c.beginPath(); arc.forEach(function (p, i) { if (i) c.lineTo(p[0], p[1]); else c.moveTo(p[0], p[1]); }); c.stroke();
+      c.restore();
+      return cv;
+    }
+
+    // the daisy's head, drawn once: two dozen notched white rays round a domed disc of gold florets, seen a
+    // little from below, the light from above and to the left
+    function ray(c, r, R) {
+      var L = r.L, W = r.W, b = R * 0.16, lit = 0.5 + 0.5 * Math.cos(r.a + 2.1);
+      c.save(); c.rotate(r.a);
+      var g = c.createLinearGradient(b, 0, L, 0), hi = lerp(206, 248, lit), lo = lerp(160, 214, lit);
+      g.addColorStop(0, rgb(lo * 0.9, lo * 0.92, lo * 0.8)); g.addColorStop(0.3, rgb(hi * 0.97, hi * 0.98, hi * 0.95)); g.addColorStop(1, rgb(hi, hi, hi * 0.96));
+      c.beginPath(); c.moveTo(b, -W * 0.26);
+      c.bezierCurveTo(b + L * 0.22, -W * 0.56, L * 0.72, -W * 0.56 + r.tw * W, L * 0.94, -W * 0.42 + r.tw * W);
+      c.quadraticCurveTo(L * 1.0, -W * 0.3, L * 0.965, -W * 0.15);
+      c.quadraticCurveTo(L * 1.02, 0, L * 0.965, W * 0.15);
+      c.quadraticCurveTo(L * 1.0, W * 0.3, L * 0.94, W * 0.42 + r.tw * W);
+      c.bezierCurveTo(L * 0.72, W * 0.56 + r.tw * W, b + L * 0.22, W * 0.56, b, W * 0.26);
+      c.closePath();
+      c.fillStyle = g; c.fill();
+      c.strokeStyle = 'rgba(96,100,88,0.3)'; c.lineWidth = Math.max(0.5, W * 0.045); c.stroke();
+      c.strokeStyle = 'rgba(120,124,108,0.16)'; c.lineWidth = Math.max(0.4, W * 0.04);
+      c.beginPath(); for (var v = -1; v <= 1; v++) { c.moveTo(b + L * 0.12, v * W * 0.16); c.lineTo(L * 0.88, v * W * 0.2); } c.stroke();
+      c.restore();
+    }
+    function daisyHead(R, rnd) {
+      var S = Math.ceil(R * 2.7), cv = mk(S, S), c = cv.getContext('2d'), m = S / 2, k, n = 23 + (rnd() * 5 | 0), rays = [];
+      c.translate(m, m); c.scale(1, 0.8);
+      for (k = 0; k < n; k++) rays.push({ a: (k + (rnd() - 0.5) * 0.55) / n * TAU, L: R * (0.84 + 0.22 * rnd()), W: R * (0.15 + 0.06 * rnd()), tw: (rnd() - 0.5) * 0.25 });
+      rays.sort(function (p, q) { return Math.sin(q.a) - Math.sin(p.a); });
+      rays.forEach(function (r) { ray(c, r, R); });
+      var Rd = R * 0.27, sg = c.createRadialGradient(Rd * 0.25, Rd * 0.3, Rd * 0.6, Rd * 0.25, Rd * 0.3, Rd * 1.6);
+      sg.addColorStop(0, 'rgba(40,40,20,0.35)'); sg.addColorStop(1, 'rgba(40,40,20,0)');
+      c.fillStyle = sg; c.beginPath(); c.arc(Rd * 0.25, Rd * 0.3, Rd * 1.6, 0, TAU); c.fill();
+      c.fillStyle = '#6e4d0c'; c.beginPath(); c.arc(0, 0, Rd * 1.04, 0, TAU); c.fill();
+      for (k = 0; k < 230; k++) {
+        var rr = Math.sqrt((k + 0.5) / 230) * Rd, th = k * 2.39996, fx = Math.cos(th) * rr, fy = Math.sin(th) * rr;
+        var lit = clamp(0.62 - 0.55 * (fx * 0.7 + fy * 0.7) / Rd - 0.25 * (rr / Rd) * (rr / Rd), 0, 1), open = smooth(0.45, 0.8, rr / Rd);
+        c.fillStyle = rgb(lerp(196, 232, open) * (0.6 + 0.5 * lit), lerp(186, 166, open) * (0.6 + 0.5 * lit), lerp(66, 26, open) * (0.6 + 0.5 * lit));
+        c.beginPath(); c.arc(fx, fy, Rd * (0.07 + 0.02 * open), 0, TAU); c.fill();
+      }
+      var hl = c.createRadialGradient(-Rd * 0.35, -Rd * 0.4, 0, -Rd * 0.35, -Rd * 0.4, Rd * 0.9);
+      hl.addColorStop(0, 'rgba(255,250,200,0.35)'); hl.addColorStop(1, 'rgba(255,250,200,0)');
+      c.fillStyle = hl; c.beginPath(); c.arc(0, 0, Rd, 0, TAU); c.fill();
+      return cv;
+    }
+    // a leaf of its stem: narrow, toothed, a paler midrib
+    function leafSprite(L) {
+      var W = L * 0.13, cv = mk(Math.ceil(L + 4), Math.ceil(W * 2 + 4)), c = cv.getContext('2d'), my = cv.height / 2, n = 11, k, pts = [];
+      for (k = 0; k <= n; k++) pts.push([2 + k / n * L, my - W * Math.sin(Math.PI * Math.pow(k / n, 0.75)) * (k % 2 ? 1 : 0.72)]);
+      for (k = n; k >= 0; k--) pts.push([2 + k / n * L, my + W * Math.sin(Math.PI * Math.pow(k / n, 0.75)) * (k % 2 ? 0.95 : 0.7)]);
+      var g = c.createLinearGradient(0, 0, L, 0);
+      g.addColorStop(0, '#26331a'); g.addColorStop(1, '#4a5f2a');
+      poly(c, pts); c.fillStyle = g; c.fill();
+      c.strokeStyle = 'rgba(150,170,100,0.45)'; c.lineWidth = Math.max(0.5, W * 0.12);
+      c.beginPath(); c.moveTo(2, my); c.lineTo(L * 0.9, my); c.stroke();
       return cv;
     }
     // the flower in front of the glass, nodding in the air
     function daisy(c, st, t) {
-      var F = st.flower, R = F.R, sw = R * (0.32 * Math.sin(t * 0.8) + 0.07 * Math.sin(t * 2.1 + 1)), hx = F.hx + sw, hy = F.hy + Math.abs(sw) * 0.08, k;
-      c.strokeStyle = green(0.55); c.lineWidth = Math.max(1.2, R * 0.11); c.lineCap = 'round';
-      c.beginPath(); c.moveTo(F.bx, F.by); c.bezierCurveTo(F.bx + R * 0.5, F.by - (F.by - hy) * 0.45, hx - R * 0.4 + sw * 0.3, hy + (F.by - hy) * 0.3, hx, hy); c.stroke();
-      leaf(c, F.bx + R * 0.25 + sw * 0.1, F.by - (F.by - hy) * 0.32, R * 1.25, 0.95, 0.62);
-      leaf(c, F.bx + R * 0.42 + sw * 0.25, F.by - (F.by - hy) * 0.55, R * 1.0, -0.75, 0.7);
-      c.fillStyle = 'rgba(0,0,0,0.25)'; c.beginPath(); c.ellipse(hx + R * 0.1, hy + R * 0.16, R * 1.05, R * 0.82, 0, 0, TAU); c.fill();
-      for (k = 0; k < 21; k++) {
-        var a = k / 21 * TAU + 0.1, ca = Math.cos(a), sa = Math.sin(a);
-        c.fillStyle = sa < -0.2 ? '#dfe3d8' : k % 2 ? '#f3f5ee' : '#ffffff';
-        c.beginPath(); c.ellipse(hx + ca * R * 0.56, hy + sa * R * 0.46, R * 0.5, R * 0.13, Math.atan2(sa * 0.82, ca), 0, TAU); c.fill();
-      }
-      var rg = c.createRadialGradient(hx - R * 0.07, hy - R * 0.07, 0, hx, hy, R * 0.27);
-      rg.addColorStop(0, '#ffe680'); rg.addColorStop(0.7, '#e9b820'); rg.addColorStop(1, '#a8720c');
-      c.fillStyle = rg; c.beginPath(); c.ellipse(hx, hy, R * 0.27, R * 0.23, 0, 0, TAU); c.fill();
+      var F = st.flower, R = F.R, sw = R * (0.32 * Math.sin(t * 0.8) + 0.07 * Math.sin(t * 2.1 + 1)), hx = F.hx + sw, hy = F.hy + Math.abs(sw) * 0.08;
+      var x1 = F.bx + R * 0.45, y1 = F.by - (F.by - hy) * 0.45, x2 = hx - R * 0.35 + sw * 0.3, y2 = hy + (F.by - hy) * 0.3, ex = hx, ey = hy + R * 0.12;
+      function bz(s, i) { var u = 1 - s; return u * u * u * [F.bx, F.by][i] + 3 * u * u * s * [x1, y1][i] + 3 * u * s * s * [x2, y2][i] + s * s * s * [ex, ey][i]; }
+      c.lineCap = 'round';
+      c.strokeStyle = '#2b3a18'; c.lineWidth = Math.max(1.2, R * 0.07);
+      c.beginPath(); c.moveTo(F.bx, F.by); c.bezierCurveTo(x1, y1, x2, y2, ex, ey); c.stroke();
+      c.strokeStyle = 'rgba(160,178,104,0.5)'; c.lineWidth = Math.max(0.5, R * 0.022);
+      var o = -R * 0.018;
+      c.beginPath(); c.moveTo(F.bx + o, F.by); c.bezierCurveTo(x1 + o, y1, x2 + o, y2, ex + o, ey); c.stroke();
+      [[0.3, -2.2, 0], [0.5, -0.95, 1]].forEach(function (q) {
+        var px = bz(q[0], 0), py = bz(q[0], 1), lf = st.leaves[q[2]];
+        c.save(); c.translate(px, py); c.rotate(q[1] + sw / R * 0.08); c.drawImage(lf, -2, -lf.height / 2); c.restore();
+      });
+      c.save(); c.translate(hx, hy); c.rotate(sw / R * 0.1);
+      c.drawImage(st.head, -st.head.width / 2, -st.head.height / 2);
+      c.restore();
     }
 
     // what the set is showing under the terminal: a tree in a grey morning fog
@@ -1295,23 +1637,23 @@
       LINES.set(k, s);
       return s;
     }
+    // the status line sits at the top of the tube, inside the curve of its corners, and the log fills the rest
     function terminal(st, t) {
       var c = st.tc, SW = st.txt.width, SH = st.txt.height, fs = st.fs, lh = st.lh;
       c.clearRect(0, 0, SW, SH);
       c.font = st.font; c.textBaseline = 'alphabetic';
-      var top = SH * 0.4, bottom = SH - fs * 1.2, left = SW * 0.07;
-      // a status line along the top of the log
+      var left = SW * 0.08, head = SH * 0.085 + fs, top = head + lh * 0.75, bottom = SH - fs * 1.2;
       var clock = Math.floor(t + 11525), hh = (clock / 3600 | 0) % 24, mm = (clock / 60 | 0) % 60, ss = clock % 60, bars = '|'.repeat(1 + (Math.floor(t * 3) % 5));
       c.fillStyle = 'rgba(205,255,210,0.85)';
-      c.fillText('UPLINK-7  [' + (bars + '     ').slice(0, 5) + ']  ' + [hh, mm, ss].map(function (v) { return (v < 10 ? '0' : '') + v; }).join(':') + '  REC', left, top - lh * 0.9);
-      c.fillRect(left, top - lh * 0.55, SW * 0.86, Math.max(1, fs * 0.08));
+      c.fillText('UPLINK-7  [' + (bars + '     ').slice(0, 5) + ']  ' + [hh, mm, ss].map(function (v) { return (v < 10 ? '0' : '') + v; }).join(':') + '  REC', left, head);
+      c.fillRect(left, head + lh * 0.3, SW * 0.84, Math.max(1, fs * 0.08));
       var pos = (t + 60) * lh * 1.6, newest = Math.floor(pos / lh), prog = pos / lh - newest;
       for (var k = newest; k >= 0; k--) {
         var y = bottom - (pos - k * lh);
         if (y < top) break;
         var s = lineAt(k);
         if (k === newest) s = s.slice(0, Math.ceil(Math.min(1, prog * 1.5) * s.length));
-        var a = smooth(top, top + lh * 2, y), hot = s.charAt(0) === '>' || s.indexOf('fail') === 0;
+        var a = smooth(top, top + lh * 1.5, y), hot = s.charAt(0) === '>' || s.indexOf('fail') === 0;
         c.fillStyle = hot ? 'rgba(215,255,215,' + a.toFixed(3) + ')' : 'rgba(92,255,124,' + (a * 0.9).toFixed(3) + ')';
         c.fillText(s, left, y);
         if (k === newest && (t * 2.4) % 1 < 0.55) c.fillRect(left + c.measureText(s).width + fs * 0.12, y - fs * 0.78, fs * 0.56, fs * 0.92);
@@ -1320,11 +1662,13 @@
 
     async function setup(p, w, h) {
       var rnd = mulberry32(p.seed), N = perlin(p.seed), g = geometry(w, h), st = { full: true }, i;
-      var S = Math.max(16, Math.ceil(h * 0.072)), sp = sprites(S, mulberry32(p.seed + 3));
-      st.bg = await background(w, h, g, rnd, N, sp, S);
+      var dm = depth(w, h), fl = field(w, h, dm, N);
       await tick();
-      st.fg = foreground(w, h, g, mulberry32(p.seed + 5), sp);
-      st.sheen = sheen(w, h, g);
+      var bg = await background(w, h, g, dm, fl, N, mulberry32(p.seed + 1));
+      st.bg = bg.cv;
+      await tick();
+      st.fg = foreground(w, h, g, N, mulberry32(p.seed + 5), bg.ground);
+      st.sheen = sheen(w, h, g, mulberry32(p.seed + 6));
       await tick();
       // the picture's flat size comes from the glass's projected width and height
       var gc = g.gc, x0 = gc[0] - g.ga - 0.01, x1 = gc[0] + g.ga + 0.01, yT = gc[1] + g.gb + 0.01, yB = gc[1] - g.gb - 0.01;
@@ -1358,16 +1702,19 @@
       }
       st.glass = g.tube(0); st.recess = g.tube(0.036);
       // the flower: rooted in the grass below the set, its head in front of the lower picture
-      var hd = g.P(0.03, -0.11, 0), R = h * 0.042;
+      var hd = g.P(0.03, -0.11, 0), R = h * 0.04, fr = mulberry32(p.seed + 11);
       st.flower = { hx: hd[0], hy: hd[1], bx: hd[0] - h * 0.035, by: h * 0.94, R: R };
+      st.head = daisyHead(R, fr);
+      st.leaves = [leafSprite(R * 1.5), leafSprite(R * 1.25)];
       // the part of the canvas a frame touches: the tube and its frame, and the flower's reach
-      var minx = Math.min(hd[0] - R * 2.2, st.flower.bx - R), miny = h, maxx = hd[0] + R * 2.2, maxy = h;
+      var minx = Math.min(hd[0] - R * 2.4, st.flower.bx - R * 2.2), miny = h, maxx = hd[0] + R * 2.4, maxy = h;
       g.tube(0.06).forEach(function (q) { minx = Math.min(minx, q[0]); miny = Math.min(miny, q[1]); maxx = Math.max(maxx, q[0]); });
       minx = Math.max(0, Math.floor(minx) - 2); miny = Math.max(0, Math.floor(miny) - 2);
       st.region = [minx, miny, Math.min(w, Math.ceil(maxx) + 2) - minx, Math.min(h, Math.ceil(maxy)) - miny];
       var sp0 = g.P(gc[0], -0.4, 0.3);
       st.spill = [sp0[0], sp0[1], SW * 0.6];
       st.rnd = mulberry32(p.seed + 9);
+      st.air = { grain: grain(mulberry32(p.seed + 13)) };
       return st;
     }
 
@@ -1376,7 +1723,7 @@
       var fl = 0.94 + 0.04 * Math.sin(t * 61) * Math.sin(t * 13.7);
       sc.globalCompositeOperation = 'source-over'; sc.globalAlpha = 1;
       sc.fillStyle = '#020402'; sc.fillRect(0, 0, SW, SH);
-      sc.globalAlpha = fl; sc.drawImage(st.photo, 0, 0); sc.globalAlpha = 1;
+      sc.globalAlpha = fl * 0.4; sc.drawImage(st.photo, 0, 0); sc.globalAlpha = 1;
       // the terminal, with a soft phosphor glow made by blowing up a small copy of itself
       terminal(st, t);
       st.gc.clearRect(0, 0, st.glow.width, st.glow.height);
@@ -1417,9 +1764,10 @@
       if (st.full) out.drawImage(st.sheen, 0, 0);
       else out.drawImage(st.sheen, r[0], r[1], r[2], r[3], r[0], r[1], r[2], r[3]);
       daisy(out, st, t);
-      if (st.full) { out.drawImage(st.fg, 0, 0); st.full = false; }
+      var full = st.full;
+      if (full) { out.drawImage(st.fg, 0, 0); st.full = false; }
       else out.drawImage(st.fg, r[0], r[1], r[2], r[3], r[0], r[1], r[2], r[3]);
-      // the picture's light falls on the grass in front of the set
+      // the picture's light falls on the moss and grass in front of the set
       var sx = st.spill;
       out.save(); out.beginPath(); out.rect(r[0], r[1], r[2], r[3]); out.clip();
       out.translate(sx[0], sx[1]); out.scale(1, 0.32);
@@ -1427,6 +1775,7 @@
       sg.addColorStop(0, 'rgba(60,255,110,' + (0.11 * fl).toFixed(3) + ')'); sg.addColorStop(1, 'rgba(60,255,110,0)');
       out.globalCompositeOperation = 'lighter'; out.fillStyle = sg; out.fillRect(-sx[2], -sx[2], sx[2] * 2, sx[2] * 2);
       out.restore();
+      grade(out, st, w, h, full ? [0, 0, w, h] : r);
     }
 
     return { setup: setup, frame: frame };
@@ -2121,7 +2470,7 @@
     palette(lightning, { name: 'Lightning', seed: 73, t0: 5.9, still: 0.12,
       label: 'Lightning striking open country under a storm, in three dithered inks.' }),
     { name: 'Overgrowth', seed: 79, setup: overgrowth.setup, frame: overgrowth.frame, fps: 30, still: 4,
-      label: 'An old television sunk in bright moss and grass, still scrolling green terminal text.' },
+      label: 'An old television sunk in the moss of a forest floor, still scrolling green terminal text.' },
     // Alim Joldaspayev (@alimdesigner_), from his set of halftone backgrounds offered free for any project
     { name: 'Aqueduct', img: 'aqueduct.jpg', scene: alim.aqueduct, setup: alim.setup, frame: alim.frame, release: alim.release, fps: 30, still: 0,
       label: 'A bullet train crossing a Roman aqueduct as mist moves through the valley, a halftone by Alim Joldaspayev (@alimdesigner_).' },
